@@ -1,0 +1,154 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
+import { fechaLarga, pesos } from "@/lib/formato";
+import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
+import { AporteRapido } from "@/components/aportar";
+import { escenaDe } from "@/components/escenas";
+import { Frase, Tilde, etapaTexto, fraseTexto } from "@/components/piezas";
+
+type Props = { params: Promise<{ slug: string }> };
+
+async function cargar(slug: string) {
+  const p = await proyectoPorSlug(slug);
+  // Los proyectos en revisión o borrador no son públicos.
+  return p && (p.estado === "publicado" || p.estado === "finalizado") ? p : null;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const p = await cargar((await params).slug);
+  if (!p) return {};
+  const titulo = `${fraseTexto(p)} ${p.clubNombre}`;
+  const imagen = `/api/compartir/${p.slug}?formato=og`;
+  return {
+    title: p.titulo,
+    description: p.descripcion,
+    openGraph: { title: titulo, description: p.descripcion, images: [{ url: imagen, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title: titulo, images: [imagen] },
+  };
+}
+
+export default async function PaginaProyecto({ params }: Props) {
+  const p = await cargar((await params).slug);
+  if (!p) notFound();
+  const [etapas, aportantes] = await Promise.all([etapasDeProyecto(p.id), muro(p.id)]);
+
+  return (
+    <>
+      <div className="proyecto entra">
+        <div className="arriba">
+          <div>
+            <Link href={`/clubes/${p.clubSlug}?ver=club`} className="enlace" style={{ fontSize: 14 }}>
+              {p.clubNombre}
+            </Link>
+            <h1 className="frase frase-l" style={{ marginTop: 10 }}>
+              <Frase p={p} />
+            </h1>
+            <p className="parrafo" style={{ marginTop: 10 }}>{p.titulo}</p>
+          </div>
+          <div>
+            <EscenaViva escena={p.escena} pct={p.pct} />
+            <p className="chico" style={{ marginTop: 8 }}>{escenaDe(p.escena).pie}</p>
+          </div>
+        </div>
+
+        <aside className="lateral">
+          <div className="bloque" style={{ borderTop: 0, paddingTop: 0 }}>
+            <div className="fila-gigante">
+              <Porcentaje pct={p.pct} />
+              <span className="chico" style={{ textAlign: "right" }}>
+                {etapaTexto(p)}
+                {p.abierta && p.fechaLimite && (
+                  <>
+                    <br />
+                    hasta el {fechaLarga(p.fechaLimite)}
+                  </>
+                )}
+              </span>
+            </div>
+            <Barra pct={p.pct} clase="alta" />
+            <div className="bajo-barra">
+              <span>
+                <b>{pesos(p.recaudado)}</b> de {pesos(p.meta)}
+              </span>
+              <span>{p.aportes} aportes</span>
+            </div>
+          </div>
+          {p.abierta ? (
+            <AporteRapido slug={p.slug} />
+          ) : (
+            <p className="nota">{mensajeCerrado(p)}</p>
+          )}
+        </aside>
+
+        <div className="resto">
+          <div>
+            <h2 className="subtitulo">Para qué es la plata</h2>
+            <p className="parrafo" style={{ marginTop: 4 }}>{p.descripcion}</p>
+            <p className="chico fuerte" style={{ marginTop: 8 }}>Presupuesto revisado por Club + antes de publicar.</p>
+          </div>
+
+          <div>
+            <h2 className="subtitulo" style={{ marginBottom: 8 }}>Etapas</h2>
+            {etapas.map((e) => {
+              const actual = e.id === p.etapaId && e.estado !== "rendida";
+              return (
+                <div key={e.id} className={`etapa${actual ? " actual" : ""}`}>
+                  <div className="cab">
+                    <span>Etapa {e.numero} · {e.titulo}</span>
+                    <span>{pesos(e.meta)}</span>
+                  </div>
+                  {e.estado === "rendida" && (
+                    <>
+                      <span className="estado fuerte" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <Tilde /> {e.recaudado >= e.meta ? "Completada y rendida" : "Cerrada y rendida"}
+                      </span>
+                      <Link href={`/proyectos/${p.slug}/rendicion/${e.numero}`} className="boton secundario chico-b" style={{ alignSelf: "flex-start" }}>
+                        Ver rendición y fotos
+                      </Link>
+                    </>
+                  )}
+                  {e.estado === "en_curso" && <span className="estado">En curso{e.fechaLimite ? ` · hasta el ${fechaLarga(e.fechaLimite)}` : ""}</span>}
+                  {e.estado === "completa" && <span className="estado">Completa. El club está comprando y preparando la rendición.</span>}
+                  {e.estado === "pendiente" && (
+                    <span className="estado">Se abre cuando la etapa {e.numero - 1} esté rendida con factura y fotos</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div>
+            <h2 className="subtitulo" style={{ marginBottom: 8 }}>Quiénes ya aportaron</h2>
+            <div style={{ borderTop: "2px solid var(--marino)" }}>
+              {aportantes.length === 0 && <p className="fila gris">Todavía nadie. Podés ser la primera persona.</p>}
+              {aportantes.map((a, i) => (
+                <div key={i} className="fila">
+                  <b style={{ fontWeight: 600 }}>{a.nombre}</b>
+                  {a.empresa && <span className="chico">empresa</span>}
+                </div>
+              ))}
+            </div>
+            <p className="chico" style={{ marginTop: 8 }}>No se publican montos, DNI ni correos.</p>
+          </div>
+        </div>
+      </div>
+
+      {p.abierta && (
+        <div className="barra-fija">
+          <Link href={`/proyectos/${p.slug}/aportar`} className="boton ancho">
+            Aportar <span className="mas" aria-hidden="true">+</span>
+          </Link>
+        </div>
+      )}
+    </>
+  );
+}
+
+function mensajeCerrado(p: { estado: string; completa: boolean; vencida: boolean }) {
+  if (p.estado === "finalizado") return "Este proyecto terminó. Podés ver la rendición de cada etapa más abajo.";
+  if (p.completa) return "La etapa está completa. El club está comprando y preparando la rendición; cuando Club + la apruebe se abre la etapa siguiente.";
+  if (p.vencida) return "El plazo de esta etapa terminó. El club compra lo que alcance con lo recaudado y lo rinde igual.";
+  return "Este proyecto no está recibiendo aportes en este momento.";
+}

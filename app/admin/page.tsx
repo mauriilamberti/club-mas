@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { accionAprobarRendicion, accionDevolver, accionPublicar, accionReiniciar } from "@/app/acciones";
+import { etapasDeProyecto, proyectosEnRevision, rendicionesEnRevision, resumenPorClub } from "@/lib/datos";
+import { COMISION, MODO_DEMO } from "@/lib/config";
+import { usaBaseLocal } from "@/lib/db";
+import { fechaLarga, pesos } from "@/lib/formato";
+import { mercadoPagoActivo } from "@/lib/mercadopago";
+import { ESCENAS } from "@/components/escenas";
+import { Actualizar } from "@/components/panel";
+
+export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string }> }) {
+  const [proyectos, rendiciones, clubes] = await Promise.all([
+    proyectosEnRevision(),
+    rendicionesEnRevision(),
+    resumenPorClub(),
+  ]);
+  const etapasPorProyecto = await Promise.all(proyectos.map((p) => etapasDeProyecto(p.id)));
+  const total = clubes.reduce((a, c) => a + c.recaudado, 0);
+  const reiniciado = (await searchParams).reiniciado;
+
+  return (
+    <>
+      <Actualizar segundos={15} />
+      {reiniciado && <p className="nota fuerte">Listo: los datos de ejemplo volvieron al punto de partida.</p>}
+
+      <section className="columna">
+        <h1 className="titulo">Proyectos por revisar<span className="punto">.</span></h1>
+        {proyectos.length === 0 && <p className="parrafo">No hay proyectos esperando revisión.</p>}
+        {proyectos.map((p, i) => (
+          <div key={p.id} className="bloque azul-b">
+            <p className="chico">{p.clubNombre}</p>
+            <p className="subtitulo">{p.titulo}</p>
+            <p className="frase frase-m">Faltan <span className="azul">{pesos(etapasPorProyecto[i][0]?.meta ?? 0)}</span> para {p.necesidad}.</p>
+            <p className="parrafo">{p.descripcion || "Sin descripción."}</p>
+            <div>
+              {etapasPorProyecto[i].map((e) => (
+                <div key={e.id} className="fila">
+                  <span>Etapa {e.numero} · {e.titulo}</span>
+                  <span className="gris">presupuesto {pesos(e.presupuesto)} · meta <b className="fuerte">{pesos(e.meta)}</b></span>
+                </div>
+              ))}
+            </div>
+            <form className="acciones" style={{ alignItems: "flex-end" }}>
+              <input type="hidden" name="id" value={p.id} />
+              <label className="campo">
+                Dibujo del proyecto
+                <select name="escena" defaultValue="generica">
+                  {Object.entries(ESCENAS).map(([clave, e]) => (
+                    <option key={clave} value={clave}>{e.nombre}</option>
+                  ))}
+                </select>
+              </label>
+              <button formAction={accionPublicar} className="boton chico-b">Aprobar y publicar</button>
+              <button formAction={accionDevolver} className="boton secundario chico-b">Devolver al club</button>
+            </form>
+            <p className="chico">Al publicar se abre la etapa 1 con 30 días de plazo.</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="columna">
+        <h2 className="titulo">Rendiciones por revisar<span className="punto">.</span></h2>
+        {rendiciones.length === 0 && <p className="parrafo">No hay rendiciones esperando revisión.</p>}
+        {rendiciones.map((r) => (
+          <div key={r.id} className="bloque azul-b">
+            <p className="chico">{r.club} · {r.proyecto_titulo}</p>
+            <p className="subtitulo">Etapa {r.numero} · {r.etapa_titulo}</p>
+            <div>
+              <div className="fila"><span className="gris">Recaudado (meta {pesos(r.meta)})</span><b>{pesos(r.recaudado)}</b></div>
+              <div className="fila"><span className="gris">Comisión de Club +</span><b>{pesos(Math.round(r.recaudado * COMISION))}</b></div>
+              <div className="fila"><span className="gris">Gastado · {r.proveedor} · {fechaLarga(r.fecha_compra)}</span><b>{pesos(r.monto_gastado)}</b></div>
+              <div className="fila"><span className="gris">Sobrante que pasa a la etapa siguiente</span><b>{pesos(r.sobrante)}</b></div>
+            </div>
+            {r.texto && <p className="parrafo">{r.texto}</p>}
+            <p className="chico">
+              {r.factura_id ? <a className="enlace" href={`/api/archivos/${r.factura_id}`} target="_blank">Ver factura</a> : "Sin factura adjunta"}
+              {" · "}
+              {r.foto_antes_id ? <a className="enlace" href={`/api/archivos/${r.foto_antes_id}`} target="_blank">Foto de antes</a> : "Sin foto de antes"}
+              {" · "}
+              {r.foto_despues_id ? <a className="enlace" href={`/api/archivos/${r.foto_despues_id}`} target="_blank">Foto de después</a> : "Sin foto de después"}
+            </p>
+            <form action={accionAprobarRendicion}>
+              <input type="hidden" name="id" value={r.id} />
+              <button className="boton chico-b">Aprobar rendición</button>
+            </form>
+            <p className="chico">Al aprobar se publica la rendición, se avisa por correo a quienes aportaron y se abre la etapa siguiente.</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="columna">
+        <h2 className="titulo">Números<span className="punto">.</span></h2>
+        <div className="desplaza">
+          <table className="tabla">
+            <thead>
+              <tr><th>Club</th><th className="num">Proyectos</th><th className="num">Aportes</th><th className="num">Por confirmar</th><th className="num">Recaudado</th><th className="num">Comisión {Math.round(COMISION * 100)}%</th></tr>
+            </thead>
+            <tbody>
+              {clubes.map((c) => (
+                <tr key={c.slug}>
+                  <td><Link href={`/clubes/${c.slug}`} className="fuerte">{c.club}</Link></td>
+                  <td className="num">{c.proyectos}</td>
+                  <td className="num">{c.aportes}</td>
+                  <td className="num">{c.pendientes}</td>
+                  <td className="num">{pesos(c.recaudado)}</td>
+                  <td className="num">{pesos(Math.round(c.recaudado * COMISION))}</td>
+                </tr>
+              ))}
+              <tr>
+                <td><b>Total</b></td><td /><td /><td />
+                <td className="num"><b>{pesos(total)}</b></td>
+                <td className="num"><b>{pesos(Math.round(total * COMISION))}</b></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="columna">
+        <h2 className="rotulo">Estado de la instalación</h2>
+        <div style={{ borderTop: "2px solid var(--marino)" }}>
+          <div className="fila"><span className="gris">Base de datos</span><span>{usaBaseLocal() ? "Local de la demo (PGlite)" : "Postgres (DATABASE_URL)"}</span></div>
+          <div className="fila"><span className="gris">Pagos</span><span>{mercadoPagoActivo() ? "Mercado Pago Checkout Pro" : "Pago simulado (sin credenciales)"}</span></div>
+          <div className="fila"><span className="gris">Correos</span><span>{process.env.RESEND_API_KEY ? "Resend" : "Solo se registran, no salen"}</span></div>
+        </div>
+        {MODO_DEMO && (
+          <form action={accionReiniciar}>
+            <button className="boton secundario chico-b">Reiniciar los datos de ejemplo</button>
+            <p className="chico" style={{ marginTop: 6 }}>Borra todo lo cargado y vuelve al punto de partida. Sirve para repetir la demo.</p>
+          </form>
+        )}
+      </section>
+    </>
+  );
+}
