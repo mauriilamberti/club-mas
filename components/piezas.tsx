@@ -96,3 +96,10 @@ export function Tilde({ color = "#0B74D1", lado = 16 }: { color?: string; lado?:
     </svg>
   );
 }
+
+/** "Quedan 18 días", "Queda 1 día", "Último día". */
+export function plazoTexto(p: Proyecto) {
+  if (p.diasRestantes === null || !p.abierta) return "";
+  if (p.diasRestantes <= 0) return "Último día";
+  return p.diasRestantes === 1 ? "Queda 1 día" : `Quedan ${p.diasRestantes} días`;
+}

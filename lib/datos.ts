@@ -29,6 +29,8 @@ export interface Proyecto {
   recaudado: number;
   aportes: number;
   fechaLimite: string | null;
+  /** Días que quedan para que venza la etapa (0 = vence hoy). */
+  diasRestantes: number | null;
   // Calculados
   pct: number;
   falta: number;
@@ -117,6 +119,7 @@ const SELECT_PROYECTO = `
     e.id as etapa_id, e.numero as etapa_numero, e.titulo as etapa_titulo, e.estado as etapa_estado,
     e.meta, e.fecha_limite::text as fecha_limite,
     (e.fecha_limite < current_date) as vencida,
+    (e.fecha_limite - current_date)::int as dias_restantes,
     (select count(*) from etapas x where x.proyecto_id = p.id)::int as etapas_total,
     (e.arrastre + coalesce((select sum(a.monto) from aportes a
        where a.etapa_id = e.id and a.estado = 'confirmado'), 0))::int as recaudado,
@@ -155,6 +158,7 @@ function aProyecto(f: F): Proyecto {
     recaudado,
     aportes: f.aportes,
     fechaLimite: f.fecha_limite,
+    diasRestantes: f.dias_restantes,
     pct: Math.min(100, Math.floor((recaudado / meta) * 100)),
     falta: Math.max(0, meta - recaudado),
     completa,

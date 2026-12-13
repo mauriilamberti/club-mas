@@ -5,8 +5,10 @@ import { etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
+import { Copiar } from "@/components/formularios";
+import { urlBase } from "@/lib/config";
 import { escenaDe } from "@/components/escenas";
-import { Escudo, Frase, Tilde, etapaTexto, fraseTexto } from "@/components/piezas";
+import { Escudo, Frase, Tilde, etapaTexto, fraseTexto, plazoTexto } from "@/components/piezas";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -60,10 +62,10 @@ export default async function PaginaProyecto({ params }: Props) {
               <Porcentaje pct={p.pct} />
               <span className="chico" style={{ textAlign: "right" }}>
                 {etapaTexto(p)}
-                {p.abierta && p.fechaLimite && (
+                {plazoTexto(p) && (
                   <>
                     <br />
-                    hasta el {fechaLarga(p.fechaLimite)}
+                    <b className="fuerte">{plazoTexto(p)}</b>
                   </>
                 )}
               </span>
@@ -132,6 +134,17 @@ export default async function PaginaProyecto({ params }: Props) {
               ))}
             </div>
             <p className="chico" style={{ marginTop: 8 }}>No se publican montos, DNI ni correos.</p>
+          </div>
+
+          <div>
+            <h2 className="subtitulo" style={{ marginBottom: 4 }}>Pasalo</h2>
+            <p className="parrafo" style={{ marginBottom: 10 }}>Compartir el proyecto también ayuda: cada persona que lo ve puede sumar.</p>
+            <div className="compartir">
+              <a href={`https://wa.me/?text=${encodeURIComponent(`${fraseTexto(p)} ${p.clubNombre}. Sumate: ${urlBase()}/proyectos/${p.slug}`)}`} target="_blank" rel="noopener" className="boton secundario">
+                Enviar por WhatsApp
+              </a>
+              <Copiar texto={`${urlBase()}/proyectos/${p.slug}`} etiqueta="Copiar link" />
+            </div>
           </div>
         </div>
       </div>
