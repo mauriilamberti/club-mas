@@ -13,9 +13,11 @@ export function useEncendido(duracion = 1300) {
   useEffect(() => {
     const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let cuadro = 0;
-    const inicio = performance.now();
+    // Si se está viendo la animación de entrada, espera a que termine.
+    const hasta = (window as { __entradaHasta?: number }).__entradaHasta ?? 0;
+    const inicio = Math.max(performance.now(), hasta);
     const paso = (ahora: number) => {
-      const x = sinMovimiento ? 1 : Math.min(1, (ahora - inicio) / duracion);
+      const x = sinMovimiento ? 1 : Math.max(0, Math.min(1, (ahora - inicio) / duracion));
       setT(1 - Math.pow(1 - x, 3));
       if (x < 1) cuadro = requestAnimationFrame(paso);
     };

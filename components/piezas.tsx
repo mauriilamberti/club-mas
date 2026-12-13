@@ -96,3 +96,32 @@ export function Tilde({ color = "#0B74D1", lado = 16 }: { color?: string; lado?:
     </svg>
   );
 }
+
+/** "Quedan 18 días", "Queda 1 día", "Último día". */
+export function plazoTexto(p: Proyecto) {
+  if (p.diasRestantes === null || !p.abierta) return "";
+  if (p.diasRestantes <= 0) return "Último día";
+  return p.diasRestantes === 1 ? "Queda 1 día" : `Quedan ${p.diasRestantes} días`;
+}
+
+/**
+ * Animación de entrada: se ve una vez por visita, la primera vez que se abre el sitio.
+ * Es solo CSS; el script la saltea si ya se vio en esta pestaña.
+ */
+export function Entrada() {
+  const guion = `(function(){var e=document.currentScript.previousElementSibling;try{if(sessionStorage.getItem("cm_entrada")||matchMedia("(prefers-reduced-motion: reduce)").matches){e.hidden=true;return}sessionStorage.setItem("cm_entrada","1")}catch(_){}window.__entradaHasta=performance.now()+3100})()`;
+  return (
+    <>
+      <div className="entrada" aria-hidden="true" suppressHydrationWarning>
+        <div className="entrada-logo">
+          <span className="entrada-club">club</span>
+          <span className="entrada-mas">+</span>
+        </div>
+        <p className="entrada-frase">
+          Entre todos somos <b>más club.</b>
+        </p>
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: guion }} />
+    </>
+  );
+}

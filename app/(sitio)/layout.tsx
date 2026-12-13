@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { Logo } from "@/components/piezas";
+import { Entrada, Logo } from "@/components/piezas";
 import { miembroActual } from "@/lib/sesion";
 
 export default async function SitioLayout({ children }: { children: React.ReactNode }) {
   const miembro = await miembroActual();
   return (
     <>
+      <Entrada />
       <header className="pagina cabecera">
         <Logo />
         <nav className="menu">

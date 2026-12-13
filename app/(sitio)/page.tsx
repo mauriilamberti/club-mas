@@ -3,7 +3,7 @@ import { elegirDestacado, ligas, proyectosPublicados } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
 import { Barra, EscenaViva } from "@/components/avance";
 import { escenaDe } from "@/components/escenas";
-import { ClubChico, Flecha, Frase, TarjetaProyecto, etapaTexto } from "@/components/piezas";
+import { ClubChico, Flecha, Frase, TarjetaProyecto, etapaTexto, plazoTexto } from "@/components/piezas";
 
 export default async function Inicio() {
   const [proyectos, listaLigas] = await Promise.all([proyectosPublicados(), ligas()]);
@@ -30,7 +30,7 @@ export default async function Inicio() {
                 <b>{destacado.pct}%</b> de {pesos(destacado.meta)}
               </span>
               <span>{destacado.aportes} aportes</span>
-              <span>{etapaTexto(destacado)}</span>
+              <span>{[etapaTexto(destacado), plazoTexto(destacado)].filter(Boolean).join(" · ")}</span>
             </div>
             <Link href={`/proyectos/${destacado.slug}`} className="boton grande" style={{ alignSelf: "flex-start" }}>
               Ver y aportar <span className="mas" aria-hidden="true">+</span>

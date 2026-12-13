@@ -952,3 +952,217 @@ a.club-chico {
   color: var(--texto-2);
   margin-top: 6px;
 }
+
+/* ── Cargando ── */
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes aparecer {
+  to {
+    opacity: 1;
+  }
+}
+.cargando {
+  display: flex;
+  justify-content: center;
+  padding: 120px 0;
+  opacity: 0;
+  animation: aparecer 0.2s ease 0.3s forwards;
+}
+.cargando svg {
+  fill: var(--azul);
+  animation: girar 1.1s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cargando {
+    opacity: 1;
+  }
+}
+.compartir {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ── Animación de entrada ── */
+.entrada {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  animation: entrada-salir 0.5s ease 2.9s forwards;
+}
+.entrada[hidden] {
+  display: none;
+}
+.entrada-logo {
+  display: flex;
+  align-items: center;
+  font-size: 64px;
+  font-weight: 800;
+  letter-spacing: -3px;
+  line-height: 1;
+  color: var(--marino);
+}
+.entrada-club {
+  opacity: 0;
+  animation: entrada-club 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s forwards;
+}
+.entrada-mas {
+  color: var(--azul);
+  opacity: 0;
+  transform-origin: 50% 55%;
+  animation:
+    entrada-mas 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 0.5s forwards,
+    entrada-latir 0.5s ease-in-out 1.3s;
+}
+.entrada-frase {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--marino);
+  opacity: 0;
+  animation: entrada-frase 0.5s ease 1s forwards;
+}
+.entrada-frase b {
+  font-weight: 700;
+  color: var(--azul);
+}
+@keyframes entrada-club {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes entrada-mas {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-180deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes entrada-latir {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes entrada-frase {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes entrada-salir {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrada {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .entrada-logo {
+    font-size: 96px;
+    letter-spacing: -4px;
+  }
+  .entrada-frase {
+    font-size: 22px;
+  }
+}
+
+/* ── Panel de Club + ── */
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.cifras > div {
+  border: 2px solid var(--linea);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cifras b {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--marino);
+  line-height: 1.1;
+}
+.cifras span {
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.cifras .atencion {
+  border-color: var(--azul);
+}
+.cifras .atencion b {
+  color: var(--azul);
+}
+.opciones {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opciones legend {
+  margin-bottom: 8px;
+}
+.opcion {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 2px solid var(--linea);
+  border-radius: 16px;
+  padding: 14px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.opcion:has(input:checked) {
+  border-color: var(--azul);
+}
+.opcion input {
+  margin-top: 4px;
+  accent-color: var(--azul);
+}
+@media (min-width: 900px) {
+  .cifras {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .cifras b {
+    font-size: 30px;
+  }
+}
+.tabla .gris {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.tabla.ancha td {
+  white-space: nowrap;
+}

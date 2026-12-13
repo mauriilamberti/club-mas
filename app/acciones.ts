@@ -22,7 +22,18 @@ import {
   publicarProyecto,
   rechazarAporte,
   etapasDeProyecto,
+  ESTADOS_PROPUESTA,
+  TIPOS_PROPUESTA,
+  cambiarEstadoPropuesta,
+  crearClub,
+  crearLiga,
+  crearPropuesta,
+  crearUsuarioClub,
+  definirClave,
 } from "@/lib/datos";
+import { enviarCorreo } from "@/lib/correo";
+import { hashClave } from "@/lib/claves";
+import { activacionValida, enlaceActivacion } from "@/lib/invitaciones";
 import { MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO } from "@/lib/config";
 import { pesos } from "@/lib/formato";
 import { crearPreferencia, mercadoPagoActivo } from "@/lib/mercadopago";
@@ -327,4 +338,96 @@ export async function accionReiniciar() {
   await exigirAdmin();
   if (MODO_DEMO) await reiniciarDatos();
   redirect("/admin?reiniciado=1");
+}
+
+// ───────────────────────── Equipo de Club +: clubes y usuarios ─────────────────────────
+
+const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function accionCrearLiga(_: Estado, f: FormData): Promise<Estado> {
+  await exigirAdmin();
+  const nombre = texto(f, "nombre").slice(0, 80);
+  if (nombre.length < 3) return { error: "Escribí el nombre de la liga." };
+  await crearLiga(nombre, texto(f, "descripcion").slice(0, 300));
+  redirect("/admin/clubes?ok=liga");
+}
+
+export async function accionCrearClub(_: Estado, f: FormData): Promise<Estado> {
+  await exigirAdmin();
+  const nombre = texto(f, "nombre").slice(0, 80);
+  if (nombre.length < 3) return { error: "Escribí el nombre de la entidad." };
+  await crearClub({
+    nombre,
+    ligaId: Number(texto(f, "liga")) || null,
+    barrio: texto(f, "barrio").slice(0, 60),
+    ciudad: texto(f, "ciudad").slice(0, 60),
+  });
+  redirect("/admin/clubes?ok=club");
+}
+
+export async function accionInvitar(_: Estado, f: FormData): Promise<Estado> {
+  await exigirAdmin();
+  const clubId = Number(texto(f, "club"));
+  const nombre = texto(f, "nombre").slice(0, 80);
+  const email = texto(f, "email").toLowerCase().slice(0, 120);
+  if (!clubId) return { error: "Elegí la entidad." };
+  if (!nombre) return { error: "Escribí el nombre de la persona." };
+  if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  const id = await crearUsuarioClub(clubId, nombre, email);
+  if (!id) return { error: "Ya hay un usuario con ese correo." };
+  await enviarCorreo(
+    email,
+    "Te invitaron al panel de tu club en Club +",
+    `Hola ${nombre}:\n\nEl equipo de Club + te sumó como usuario de tu club. Para entrar al panel primero elegí tu clave en este enlace, que vale 7 días:\n\n${enlaceActivacion(id)}`,
+  );
+  redirect(`/admin/clubes?ok=usuario&u=${id}`);
+}
+
+/** La persona invitada elige su clave y entra al panel. */
+export async function accionActivar(_: Estado, f: FormData): Promise<Estado> {
+  const m = texto(f, "m");
+  if (!activacionValida(m, texto(f, "v"), texto(f, "f")))
+    return { error: "El enlace venció o no es válido. Pedile uno nuevo al equipo de Club +." };
+  const clave = String(f.get("clave") ?? "");
+  if (clave.length < 8) return { error: "La clave tiene que tener al menos 8 caracteres." };
+  if (clave !== String(f.get("clave2") ?? "")) return { error: "Las dos claves no coinciden." };
+  if (!(await definirClave(Number(m), hashClave(clave))))
+    return { error: "Esta cuenta ya tiene clave. Entrá desde Ingresar." };
+  await abrirSesion(Number(m));
+  redirect("/panel");
+}
+
+// ───────────────────────── Empresas ─────────────────────────
+
+export async function enviarPropuesta(_: Estado, f: FormData): Promise<Estado> {
+  const proyecto = await proyectoPorSlug(texto(f, "slug"));
+  if (!proyecto) return { error: "No encontramos el proyecto." };
+  const tipo = texto(f, "tipo");
+  const monto = entero(texto(f, "monto"));
+  const nombreVisible = texto(f, "nombre_visible").slice(0, 60);
+  const contacto = texto(f, "contacto").slice(0, 80);
+  const email = texto(f, "email").slice(0, 120);
+  if (!(tipo in TIPOS_PROPUESTA)) return { error: "Elegí cómo quiere sumarse la empresa." };
+  if (monto < 1000 || monto > 100_000_000) return { error: "Revisá el monto." };
+  if (!nombreVisible) return { error: "Escribí el nombre de la empresa." };
+  if (!contacto) return { error: "Decinos con quién hablar." };
+  if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  await crearPropuesta(proyecto.id, {
+    tipo,
+    monto,
+    nombre_visible: nombreVisible,
+    razon_social: texto(f, "razon_social").slice(0, 100),
+    cuit: texto(f, "cuit").slice(0, 13),
+    contacto,
+    email,
+    telefono: texto(f, "telefono").slice(0, 30),
+  });
+  redirect(`/proyectos/${proyecto.slug}/empresas?enviada=1`);
+}
+
+export async function accionEstadoPropuesta(f: FormData) {
+  await exigirAdmin();
+  const estado = texto(f, "estado");
+  if (estado in ESTADOS_PROPUESTA) await cambiarEstadoPropuesta(Number(texto(f, "id")), estado);
+  redirect("/admin/empresas");
 }

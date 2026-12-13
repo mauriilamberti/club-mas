@@ -22,6 +22,7 @@ interface Motor {
 }
 
 const TABLAS = [
+  "propuestas_empresa",
   "bajas_correo",
   "correos",
   "rendiciones",
@@ -73,6 +74,7 @@ async function crearMotor(): Promise<Motor> {
 
 async function sembrar(motor: Motor) {
   await motor.ejecutar(leerSql("migrations", "0001_esquema.sql"));
+  await motor.ejecutar(leerSql("migrations", "0002_panel_club_mas.sql"));
   await motor.ejecutar(leerSql("seed.sql"));
   await motor.consultar("update miembros set clave_hash = $1 where clave_hash is null", [
     hashClave(CLAVE_DEMO),
@@ -83,6 +85,9 @@ async function iniciar(): Promise<Motor> {
   const motor = await crearMotor();
   const existe = await motor.consultar("select to_regclass('public.clubes') as tabla");
   if (!existe[0]?.tabla) await sembrar(motor);
+  // Bases creadas antes de una migración: se les aplica lo que falte.
+  const empresas = await motor.consultar("select to_regclass('public.propuestas_empresa') as tabla");
+  if (!empresas[0]?.tabla) await motor.ejecutar(leerSql("migrations", "0002_panel_club_mas.sql"));
   return motor;
 }
 
