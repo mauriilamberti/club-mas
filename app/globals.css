@@ -1166,3 +1166,86 @@ a.club-chico {
 .tabla.ancha td {
   white-space: nowrap;
 }
+
+/* ── Empresas en el proyecto ── */
+.patrocina {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.patrocina b {
+  color: var(--marino);
+  font-weight: 600;
+}
+.iguala {
+  background: var(--marino);
+  color: #c7d2e2;
+  border-radius: 16px;
+  padding: 16px 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.iguala b {
+  color: #fff;
+  font-weight: 600;
+}
+.iguala-titulo {
+  color: #fff;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+.iguala-titulo .mas {
+  color: var(--azul-claro);
+}
+.iguala-chico {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* ── Panel del club en escritorio ── */
+.dos-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.panel-marco {
+  max-width: 760px;
+  margin: 0 auto;
+}
+@media (min-width: 900px) {
+  .panel-marco {
+    max-width: none;
+  }
+  .panel-cuerpo {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 56px;
+    align-items: start;
+  }
+  .panel-cuerpo .panel-nav {
+    flex-direction: column;
+    border-bottom: 0;
+    overflow: visible;
+    position: sticky;
+    top: 24px;
+    margin-top: 24px;
+  }
+  .panel-cuerpo .panel-nav a {
+    flex: none;
+    justify-content: flex-start;
+    border-bottom: 1px solid var(--linea);
+  }
+  .panel-cuerpo main {
+    max-width: 860px;
+  }
+  .dos-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+}

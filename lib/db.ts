@@ -37,6 +37,15 @@ const TABLAS = [
   "ligas",
 ];
 
+// Migraciones posteriores al esquema inicial, con la consulta que dice si todavía falta aplicarla.
+const MIGRACIONES: [string, string][] = [
+  ["0002_panel_club_mas.sql", "to_regclass('public.propuestas_empresa') is null"],
+  [
+    "0003_empresas_en_proyecto.sql",
+    "not exists (select 1 from information_schema.columns where table_name = 'propuestas_empresa' and column_name = 'acordada_el')",
+  ],
+];
+
 function leerSql(...partes: string[]) {
   return readFileSync(join(process.cwd(), "supabase", ...partes), "utf8");
 }
@@ -74,7 +83,7 @@ async function crearMotor(): Promise<Motor> {
 
 async function sembrar(motor: Motor) {
   await motor.ejecutar(leerSql("migrations", "0001_esquema.sql"));
-  await motor.ejecutar(leerSql("migrations", "0002_panel_club_mas.sql"));
+  for (const [archivo] of MIGRACIONES) await motor.ejecutar(leerSql("migrations", archivo));
   await motor.ejecutar(leerSql("seed.sql"));
   await motor.consultar("update miembros set clave_hash = $1 where clave_hash is null", [
     hashClave(CLAVE_DEMO),
@@ -86,8 +95,10 @@ async function iniciar(): Promise<Motor> {
   const existe = await motor.consultar("select to_regclass('public.clubes') as tabla");
   if (!existe[0]?.tabla) await sembrar(motor);
   // Bases creadas antes de una migración: se les aplica lo que falte.
-  const empresas = await motor.consultar("select to_regclass('public.propuestas_empresa') as tabla");
-  if (!empresas[0]?.tabla) await motor.ejecutar(leerSql("migrations", "0002_panel_club_mas.sql"));
+  for (const [archivo, falta] of MIGRACIONES) {
+    const fila = await motor.consultar(`select (${falta}) as falta`);
+    if (fila[0]?.falta) await motor.ejecutar(leerSql("migrations", archivo));
+  }
   return motor;
 }
 

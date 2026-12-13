@@ -111,11 +111,13 @@ select setval(pg_get_serial_sequence('miembros', 'id'), (select max(id) from mie
 select setval(pg_get_serial_sequence('proyectos', 'id'), (select max(id) from proyectos));
 select setval(pg_get_serial_sequence('etapas', 'id'), (select max(id) from etapas));
 
--- Propuestas de empresas de ejemplo
-insert into propuestas_empresa (proyecto_id, tipo, monto, nombre_visible, razon_social, cuit, contacto, email, telefono, estado, creado_el)
-select p.id, v.tipo, v.monto, v.nombre_visible, v.razon_social, v.cuit, v.contacto, v.email, v.telefono, v.estado, now() - v.hace
+-- Propuestas de empresas de ejemplo: una igualación y un patrocinio ya acordados, y una propuesta nueva
+insert into propuestas_empresa (proyecto_id, tipo, monto, nombre_visible, razon_social, cuit, contacto, email, telefono, estado, creado_el, acordada_el)
+select p.id, v.tipo, v.monto, v.nombre_visible, v.razon_social, v.cuit, v.contacto, v.email, v.telefono, v.estado,
+  now() - v.hace, case when v.estado = 'acordada' then now() - v.hace + interval '1 day' end
 from (values
-  ('luces-gorriti', 'igualacion', 100000, 'Ferretería El Tornillo', 'El Tornillo SRL', '30-70000001-4', 'Hugo Benítez', 'hugo@eltornillo.demo', '388 400-0001', 'nueva', interval '5 hours'),
-  ('indumentaria-el-ceibo', 'patrocinio', 250000, 'Panadería La Espiga', 'La Espiga SAS', '30-70000002-2', 'Marta Tolaba', 'marta@laespiga.demo', '388 400-0002', 'contactada', interval '2 days')
+  ('luces-gorriti', 'igualacion', 150000, 'Ferretería El Tornillo', 'El Tornillo SRL', '30-70000001-4', 'Hugo Benítez', 'hugo@eltornillo.demo', '388 400-0001', 'acordada', interval '3 days'),
+  ('indumentaria-el-ceibo', 'patrocinio', 250000, 'Panadería La Espiga', 'La Espiga SAS', '30-70000002-2', 'Marta Tolaba', 'marta@laespiga.demo', '388 400-0002', 'acordada', interval '9 days'),
+  ('arcos-los-lapachos', 'aporte', 50000, 'Corralón Norte', 'Corralón Norte SA', '30-70000003-0', 'Ana Ríos', 'ana@corralonnorte.demo', '388 400-0003', 'nueva', interval '5 hours')
 ) as v(slug, tipo, monto, nombre_visible, razon_social, cuit, contacto, email, telefono, estado, hace)
 join proyectos p on p.slug = v.slug;

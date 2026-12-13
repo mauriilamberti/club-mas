@@ -29,6 +29,8 @@ export default async function Resumen() {
   return (
     <>
       <Actualizar />
+      <div className="dos-col">
+      <div className="columna">
       <div>
         <p className="chico">{p.titulo} · {etapaTexto(p)}</p>
         <h1 className="frase frase-m" style={{ marginTop: 6, fontSize: 30 }}>
@@ -42,6 +44,8 @@ export default async function Resumen() {
         </span>
       </div>
       <Barra pct={p.pct} clase="alta" />
+      </div>
+      <div className="columna">
       <div style={{ borderTop: "2px solid var(--marino)" }}>
         <div className="fila"><span className="gris">Recaudado confirmado</span><b>{pesos(aportado)}</b></div>
         <div className="fila"><span className="gris">Meta de la etapa</span><b>{pesos(p.meta)}</b></div>
@@ -67,6 +71,8 @@ export default async function Resumen() {
       </Link>
       <Link href={`/proyectos/${p.slug}`} className="boton-texto" style={{ textAlign: "center" }}>Ver cómo lo ve la gente</Link>
       <p className="chico">Esta pantalla se actualiza sola cada 10 segundos.</p>
+      </div>
+      </div>
     </>
   );
 }

@@ -9,7 +9,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const m = await exigirClub();
   return (
     <div className="pagina">
-      <div className="media">
+      <div className="panel-marco">
         <header className="cabecera" style={{ paddingLeft: 0, paddingRight: 0 }}>
           <Logo href="/panel" />
           <form action={accionSalir} className="menu">
@@ -17,6 +17,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             <button type="submit" className="boton-texto">Salir</button>
           </form>
         </header>
+        <div className="panel-cuerpo">
         <NavPanel
           enlaces={[
             ["/panel", "Resumen"],
@@ -28,6 +29,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           ]}
         />
         <main className="columna cuerpo entra">{children}</main>
+        </div>
       </div>
     </div>
   );

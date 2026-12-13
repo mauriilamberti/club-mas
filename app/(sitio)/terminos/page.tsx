@@ -1,26 +1,62 @@
-export const metadata = { title: "Términos" };
+import Link from "next/link";
+import { CORREO_CONTACTO } from "@/lib/config";
 
-const puntos = [
-  "Qué es Club + y qué no es: una plataforma que conecta, no quien recibe ni administra la plata.",
-  "Los aportes son voluntarios y van a la cuenta del club. Sin recompensas ni beneficio fiscal por ahora.",
-  "Comisión que Club + cobra al club: hasta 10%.",
-  "Si una etapa no llega a la meta en su plazo, el club compra lo que alcance con lo recaudado y lo rinde igual. No hay devolución de aportes.",
-  "Obligación del club de ejecutar y rendir cada etapa, y qué pasa si no lo hace.",
-  "Aportes por transferencia: quedan pendientes hasta que el club los confirma.",
-  "Datos personales, contacto y jurisdicción.",
+export const metadata = { title: "Términos y condiciones" };
+
+const secciones: [string, string[]][] = [
+  ["Qué es Club +", [
+    "Club + es un sitio que permite a clubes y entidades deportivas publicar proyectos concretos y recibir aportes de personas y empresas para llevarlos adelante.",
+    "Club + no recibe, no guarda ni administra la plata de los aportes. Cada aporte va a la cuenta del club dueño del proyecto. Club + tampoco es una entidad financiera ni ofrece inversiones: quien aporta no recibe ganancias ni participación alguna.",
+  ]],
+  ["Los aportes", [
+    "Los aportes son voluntarios y se hacen para un proyecto y una etapa determinados. Se pueden hacer con Mercado Pago o por transferencia a la cuenta del club.",
+    "Un aporte por transferencia queda pendiente hasta que el club confirma que recibió la plata. Recién ahí suma al avance del proyecto.",
+    "Quien aporta recibe una constancia por correo. Por ahora los aportes no dan recompensas ni certificado para deducir impuestos.",
+    "Los aportes no tienen devolución, salvo error en el pago (monto equivocado o cobro duplicado), que se resuelve con el club.",
+  ]],
+  ["Etapas, plazos y metas", [
+    "Cada proyecto se divide en etapas. Cada etapa tiene una meta y un plazo de 30 días desde que se abre.",
+    "Si una etapa llega a su meta, el club hace la compra y la rinde. Si el plazo vence sin llegar a la meta, el club compra lo que alcance con lo recaudado y lo rinde igual. En ningún caso hay devolución de aportes.",
+    "Si sobra plata de una etapa, pasa a la siguiente del mismo proyecto.",
+  ]],
+  ["Obligaciones del club", [
+    "El club se compromete a usar lo recaudado solo para el proyecto publicado, a comprar lo presupuestado y a rendir cada etapa con el resumen de la compra, la factura y fotos del resultado.",
+    "Club + revisa el presupuesto antes de publicar un proyecto y la rendición antes de abrir la etapa siguiente. Sin rendición aprobada no se abre una etapa nueva. Ante un incumplimiento, Club + puede suspender o dar de baja al club.",
+    "El club es el único responsable del uso de la plata y de la ejecución del proyecto.",
+  ]],
+  ["Comisión de Club +", [
+    "A quien aporta, Club + no le cobra nada. Club + le cobra al club hasta el 10% de lo recaudado, por el uso de la plataforma y por la revisión de presupuestos y rendiciones. Por eso la meta publicada de cada etapa ya incluye las comisiones.",
+    "Los medios de pago pueden cobrar su propia comisión al club.",
+  ]],
+  ["Empresas", [
+    "Una empresa puede hacer un aporte con agradecimiento, patrocinar un proyecto o igualar los aportes de la gente hasta un tope. Las condiciones se acuerdan con el club. Lo igualado suma al avance cuando la empresa transfiere y el club lo confirma.",
+  ]],
+  ["Lo que se publica", [
+    "De quien aporta solo se publica el nombre, y se puede ocultar. Nunca se publican montos individuales, DNI ni correos. El tratamiento de los datos personales está explicado en la página Tus datos.",
+  ]],
+  ["Responsabilidad", [
+    "Club + revisa presupuestos y rendiciones con la información que entrega el club, pero no garantiza el resultado del proyecto ni responde por incumplimientos del club. Ante un problema, Club + colabora con quien aportó para obtener una respuesta del club.",
+  ]],
+  ["Cambios y contacto", [
+    `Estos términos pueden cambiar; la versión vigente es la publicada en esta página. Para consultas o reclamos: ${CORREO_CONTACTO}.`,
+    "Rige la ley de la República Argentina. [Jurisdicción y datos del responsable: razón social, domicilio y CUIT.]",
+  ]],
 ];
 
 export default function Terminos() {
   return (
-    <div className="media columna cuerpo entra" style={{ gap: 14 }}>
-      <h1 className="frase frase-l">Términos<span className="punto">.</span></h1>
-      <p className="nota fuerte">Índice de lo que tiene que cubrir. El texto legal lo redacta un abogado.</p>
-      {puntos.map((t, i) => (
-        <div key={i} style={{ display: "flex", gap: 14, borderTop: "1px solid var(--linea)", paddingTop: 12 }}>
-          <span className="azul" style={{ flex: "none", width: 28, fontSize: 20, fontWeight: 800 }}>{i + 1}</span>
-          <p style={{ fontSize: 15, lineHeight: 1.45 }}>{t}</p>
-        </div>
+    <div className="media columna cuerpo entra" style={{ gap: 22 }}>
+      <h1 className="frase frase-l">Términos y condiciones<span className="punto">.</span></h1>
+      <p className="nota fuerte">Borrador para revisar con un abogado antes de recibir aportes reales.</p>
+      {secciones.map(([titulo, parrafos], i) => (
+        <section key={titulo} className="columna" style={{ gap: 8 }}>
+          <h2 className="subtitulo"><span className="azul">{i + 1}.</span> {titulo}</h2>
+          {parrafos.map((t) => <p key={t} className="parrafo">{t}</p>)}
+        </section>
       ))}
+      <p className="chico">
+        Ver también <Link href="/privacidad" className="enlace">Tus datos</Link> y <Link href="/preguntas" className="enlace">Preguntas frecuentes</Link>.
+      </p>
     </div>
   );
 }

@@ -924,5 +924,39 @@ export async function propuestas() {
 
 export async function cambiarEstadoPropuesta(id: number, estado: string) {
   if (!(estado in ESTADOS_PROPUESTA)) return;
-  await sql("update propuestas_empresa set estado = $2 where id = $1", [id, estado]);
+  await sql(
+    `update propuestas_empresa set estado = $2,
+       acordada_el = case when $2 = 'acordada' then coalesce(acordada_el, now()) else acordada_el end
+     where id = $1`,
+    [id, estado],
+  );
+}
+
+export interface EmpresasDeProyecto {
+  patrocinador: string | null;
+  /** Igualación acordada: la empresa pone lo mismo que la gente, hasta el tope. */
+  igualacion: { nombre: string; tope: number; igualado: number } | null;
+}
+
+/**
+ * Lo que se muestra de las empresas en la página del proyecto: solo propuestas acordadas.
+ * Lo igualado es una promesa: sube la barra recién cuando la empresa transfiere y el club lo confirma.
+ */
+export async function empresasDeProyecto(proyectoId: number): Promise<EmpresasDeProyecto> {
+  const filas = await sql<{ tipo: string; nombre: string; tope: number; igualado: number }>(
+    `select pe.tipo, pe.nombre_visible as nombre, pe.monto as tope,
+       least(pe.monto, coalesce((
+         select sum(a.monto) from aportes a join etapas e on e.id = a.etapa_id
+         where e.proyecto_id = pe.proyecto_id and a.estado = 'confirmado' and a.aportante = 'persona'
+           and a.confirmado_el >= pe.acordada_el), 0))::int as igualado
+     from propuestas_empresa pe
+     where pe.proyecto_id = $1 and pe.estado = 'acordada' and pe.tipo in ('patrocinio', 'igualacion')
+     order by pe.acordada_el`,
+    [proyectoId],
+  );
+  const ig = filas.find((f) => f.tipo === "igualacion");
+  return {
+    patrocinador: filas.find((f) => f.tipo === "patrocinio")?.nombre ?? null,
+    igualacion: ig ? { nombre: ig.nombre, tope: ig.tope, igualado: ig.igualado } : null,
+  };
 }
