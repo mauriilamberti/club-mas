@@ -22,6 +22,21 @@ export function metaDesdePresupuesto(presupuesto: number) {
 }
 
 /**
+ * Club + Socios: el nivel depende de a cuántos proyectos distintos aportó la persona.
+ */
+export const NIVELES_SOCIO = [
+  { nivel: 1, nombre: "Socio +", desde: 1 },
+  { nivel: 2, nombre: "Socio ++", desde: 2 },
+  { nivel: 3, nombre: "Socio +++", desde: 4 },
+];
+export function nivelSocio(proyectos: number) {
+  return [...NIVELES_SOCIO].reverse().find((n) => proyectos >= n.desde) ?? null;
+}
+export function nombreNivel(nivel: number) {
+  return NIVELES_SOCIO.find((n) => n.nivel === nivel)?.nombre ?? "Socio +";
+}
+
+/**
  * Modo demo: muestra el aviso de datos de ejemplo, los accesos rápidos al panel
  * y el botón para reiniciar los datos. Se apaga con MODO_DEMO=false.
  */
