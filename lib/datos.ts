@@ -699,3 +699,230 @@ export async function ultimosCorreos(limite = 30) {
 export async function darDeBaja(email: string) {
   await sql("insert into bajas_correo (email) values ($1) on conflict do nothing", [email.toLowerCase()]);
 }
+
+// ───────────────────────── Panel de Club +: tablero ─────────────────────────
+
+export interface Tablero {
+  recaudado: number;
+  aportes: number;
+  proyectosActivos: number;
+  clubes: number;
+  proyectosPorRevisar: number;
+  rendicionesPorRevisar: number;
+  transferenciasPorConfirmar: number;
+  propuestasNuevas: number;
+}
+
+export async function tablero() {
+  return (await sqlUno<Tablero>(
+    `select
+       (select coalesce(sum(monto), 0) from aportes where estado = 'confirmado')::int as recaudado,
+       (select count(*) from aportes where estado = 'confirmado')::int as aportes,
+       (select count(*) from proyectos where estado = 'publicado')::int as "proyectosActivos",
+       (select count(*) from clubes)::int as clubes,
+       (select count(*) from proyectos where estado = 'en_revision')::int as "proyectosPorRevisar",
+       (select count(*) from rendiciones where estado = 'en_revision')::int as "rendicionesPorRevisar",
+       (select count(*) from aportes where estado = 'pendiente')::int as "transferenciasPorConfirmar",
+       (select count(*) from propuestas_empresa where estado = 'nueva')::int as "propuestasNuevas"`,
+  ))!;
+}
+
+/** Etapas en curso que vencen en los próximos días (o ya vencieron). */
+export async function etapasPorVencer(dias = 7) {
+  return sql<{ slug: string; proyecto: string; club: string; numero: number; meta: number; recaudado: number; dias: number }>(
+    `select p.slug, p.titulo as proyecto, c.nombre as club, e.numero, e.meta,
+       (e.arrastre + coalesce((select sum(a.monto) from aportes a where a.etapa_id = e.id and a.estado = 'confirmado'), 0))::int as recaudado,
+       (e.fecha_limite - current_date)::int as dias
+     from etapas e join proyectos p on p.id = e.proyecto_id join clubes c on c.id = p.club_id
+     where e.estado = 'en_curso' and p.estado = 'publicado' and e.fecha_limite <= current_date + $1::int
+     order by e.fecha_limite`,
+    [dias],
+  );
+}
+
+// ───────────────────────── Panel de Club +: clubes y ligas ─────────────────────────
+
+export interface ClubAdmin {
+  id: number;
+  slug: string;
+  nombre: string;
+  liga: string | null;
+  ciudad: string;
+  alias: string;
+  mpUsuarioId: string | null;
+  proyectos: number;
+}
+
+export async function clubesAdmin() {
+  return sql<ClubAdmin>(
+    `select c.id, c.slug, c.nombre, l.nombre as liga, c.ciudad, c.alias, c.mp_usuario_id as "mpUsuarioId",
+       (select count(*) from proyectos p where p.club_id = c.id)::int as proyectos
+     from clubes c left join ligas l on l.id = c.liga_id order by c.nombre`,
+  );
+}
+
+export interface UsuarioClub {
+  id: number;
+  clubId: number;
+  nombre: string;
+  email: string;
+  activo: boolean;
+}
+
+export async function usuariosDeClubes() {
+  return sql<UsuarioClub>(
+    `select id, club_id as "clubId", nombre, email, (clave_hash is not null) as activo
+     from miembros where rol = 'club' and club_id is not null order by id`,
+  );
+}
+
+async function slugLibre(tabla: "ligas" | "clubes", nombre: string) {
+  let slug = slugificar(nombre) || tabla;
+  if (await sqlUno(`select 1 from ${tabla} where slug = $1`, [slug])) slug += "-" + Date.now().toString(36).slice(-4);
+  return slug;
+}
+
+export async function crearLiga(nombre: string, descripcion: string) {
+  await sql("insert into ligas (slug, nombre, descripcion) values ($1, $2, $3)", [
+    await slugLibre("ligas", nombre),
+    nombre,
+    descripcion,
+  ]);
+}
+
+export async function crearClub(d: { nombre: string; ligaId: number | null; barrio: string; ciudad: string }) {
+  const fila = await sqlUno<{ id: number }>(
+    "insert into clubes (slug, liga_id, nombre, barrio, ciudad) values ($1, $2, $3, $4, $5) returning id",
+    [await slugLibre("clubes", d.nombre), d.ligaId, d.nombre, d.barrio, d.ciudad],
+  );
+  return fila!.id;
+}
+
+/** Suma un usuario a un club, sin clave: la define él con el enlace de activación. */
+export async function crearUsuarioClub(clubId: number, nombre: string, email: string) {
+  if (await sqlUno("select 1 from miembros where email = $1", [email])) return null;
+  const fila = await sqlUno<{ id: number }>(
+    "insert into miembros (email, nombre, rol, club_id) values ($1, $2, 'club', $3) returning id",
+    [email, nombre, clubId],
+  );
+  return fila!.id;
+}
+
+/** Guarda la clave de un usuario que todavía no tenía. Devuelve false si ya estaba activo. */
+export async function definirClave(miembroId: number, claveHash: string) {
+  const filas = await sql(
+    "update miembros set clave_hash = $2 where id = $1 and clave_hash is null returning id",
+    [miembroId, claveHash],
+  );
+  return filas.length > 0;
+}
+
+// ───────────────────────── Panel de Club +: aportes ─────────────────────────
+
+export interface AporteAdmin {
+  id: string;
+  creado_el: Date;
+  nombre: string;
+  apellido: string;
+  dni: string;
+  email: string;
+  monto: number;
+  medio: Aporte["medio"];
+  estado: Aporte["estado"];
+  aportante: string;
+  club: string;
+  proyecto: string;
+  etapa: number;
+}
+
+export const ESTADOS_APORTE: Record<string, string> = {
+  confirmado: "Confirmado",
+  pendiente: "Por confirmar",
+  iniciado: "Sin terminar",
+  rechazado: "Rechazado",
+};
+
+export async function buscarAportes(f: { q?: string; estado?: string; clubId?: number }, limite = 100) {
+  const donde: string[] = [];
+  const valores: unknown[] = [];
+  const q = (f.q ?? "").trim();
+  if (q) {
+    valores.push(`%${q.replace(/[%_\\]/g, "\\$&")}%`);
+    const n = valores.length;
+    donde.push(`((a.nombre || ' ' || a.apellido) ilike $${n} or a.dni ilike $${n} or a.email ilike $${n})`);
+  }
+  if (f.estado && f.estado in ESTADOS_APORTE) {
+    valores.push(f.estado);
+    donde.push(`a.estado = $${valores.length}`);
+  }
+  if (f.clubId) {
+    valores.push(f.clubId);
+    donde.push(`c.id = $${valores.length}`);
+  }
+  valores.push(limite);
+  return sql<AporteAdmin>(
+    `select a.id, a.creado_el, a.nombre, a.apellido, a.dni, a.email, a.monto, a.medio, a.estado, a.aportante,
+       c.nombre as club, p.titulo as proyecto, e.numero as etapa
+     from aportes a join etapas e on e.id = a.etapa_id join proyectos p on p.id = e.proyecto_id
+       join clubes c on c.id = p.club_id
+     ${donde.length ? "where " + donde.join(" and ") : ""}
+     order by a.creado_el desc limit $${valores.length}`,
+    valores,
+  );
+}
+
+// ───────────────────────── Empresas ─────────────────────────
+
+export const TIPOS_PROPUESTA: Record<string, string> = {
+  aporte: "Aporte con agradecimiento",
+  patrocinio: "Patrocinio del proyecto",
+  igualacion: "Igualar los aportes",
+};
+
+export const ESTADOS_PROPUESTA: Record<string, string> = {
+  nueva: "Nueva",
+  contactada: "Contactada",
+  acordada: "Acordada",
+  descartada: "Descartada",
+};
+
+export interface Propuesta {
+  id: number;
+  tipo: string;
+  monto: number;
+  nombre_visible: string;
+  razon_social: string;
+  cuit: string;
+  contacto: string;
+  email: string;
+  telefono: string;
+  estado: string;
+  creado_el: Date;
+  proyecto: string;
+  slug: string;
+  club: string;
+}
+
+export async function crearPropuesta(
+  proyectoId: number,
+  d: Pick<Propuesta, "tipo" | "monto" | "nombre_visible" | "razon_social" | "cuit" | "contacto" | "email" | "telefono">,
+) {
+  await sql(
+    `insert into propuestas_empresa (proyecto_id, tipo, monto, nombre_visible, razon_social, cuit, contacto, email, telefono)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [proyectoId, d.tipo, d.monto, d.nombre_visible, d.razon_social, d.cuit, d.contacto, d.email, d.telefono],
+  );
+}
+
+export async function propuestas() {
+  return sql<Propuesta>(
+    `select pe.*, p.titulo as proyecto, p.slug, c.nombre as club
+     from propuestas_empresa pe join proyectos p on p.id = pe.proyecto_id join clubes c on c.id = p.club_id
+     order by (pe.estado = 'nueva') desc, pe.creado_el desc`,
+  );
+}
+
+export async function cambiarEstadoPropuesta(id: number, estado: string) {
+  if (!(estado in ESTADOS_PROPUESTA)) return;
+  await sql("update propuestas_empresa set estado = $2 where id = $1", [id, estado]);
+}

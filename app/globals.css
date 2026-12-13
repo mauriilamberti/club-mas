@@ -1091,3 +1091,78 @@ a.club-chico {
     font-size: 22px;
   }
 }
+
+/* ── Panel de Club + ── */
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.cifras > div {
+  border: 2px solid var(--linea);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cifras b {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  color: var(--marino);
+  line-height: 1.1;
+}
+.cifras span {
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.cifras .atencion {
+  border-color: var(--azul);
+}
+.cifras .atencion b {
+  color: var(--azul);
+}
+.opciones {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.opciones legend {
+  margin-bottom: 8px;
+}
+.opcion {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border: 2px solid var(--linea);
+  border-radius: 16px;
+  padding: 14px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.opcion:has(input:checked) {
+  border-color: var(--azul);
+}
+.opcion input {
+  margin-top: 4px;
+  accent-color: var(--azul);
+}
+@media (min-width: 900px) {
+  .cifras {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .cifras b {
+    font-size: 30px;
+  }
+}
+.tabla .gris {
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.tabla.ancha td {
+  white-space: nowrap;
+}

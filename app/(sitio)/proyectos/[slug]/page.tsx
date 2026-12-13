@@ -145,6 +145,9 @@ export default async function PaginaProyecto({ params }: Props) {
               </a>
               <Copiar texto={`${urlBase()}/proyectos/${p.slug}`} etiqueta="Copiar link" />
             </div>
+            <p className="chico" style={{ marginTop: 14 }}>
+              ¿Tenés una empresa o un comercio? <Link href={`/proyectos/${p.slug}/empresas`} className="enlace">Sumala al proyecto</Link>.
+            </p>
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { accionAprobarRendicion, accionDevolver, accionPublicar, accionReiniciar } from "@/app/acciones";
-import { etapasDeProyecto, proyectosEnRevision, rendicionesEnRevision, resumenPorClub } from "@/lib/datos";
+import { etapasDeProyecto, etapasPorVencer, proyectosEnRevision, rendicionesEnRevision, resumenPorClub, tablero } from "@/lib/datos";
 import { COMISION, MODO_DEMO } from "@/lib/config";
 import { usaBaseLocal } from "@/lib/db";
 import { fechaLarga, pesos } from "@/lib/formato";
@@ -9,11 +9,14 @@ import { ESCENAS } from "@/components/escenas";
 import { Actualizar } from "@/components/panel";
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string }> }) {
-  const [proyectos, rendiciones, clubes] = await Promise.all([
+  const [proyectos, rendiciones, clubes, t, porVencer] = await Promise.all([
     proyectosEnRevision(),
     rendicionesEnRevision(),
     resumenPorClub(),
+    tablero(),
+    etapasPorVencer(),
   ]);
+  const esperan = t.proyectosPorRevisar + t.rendicionesPorRevisar;
   const etapasPorProyecto = await Promise.all(proyectos.map((p) => etapasDeProyecto(p.id)));
   const total = clubes.reduce((a, c) => a + c.recaudado, 0);
   const reiniciado = (await searchParams).reiniciado;
@@ -24,7 +27,49 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       {reiniciado && <p className="nota fuerte">Listo: los datos de ejemplo volvieron al punto de partida.</p>}
 
       <section className="columna">
-        <h1 className="titulo">Proyectos por revisar<span className="punto">.</span></h1>
+        <h1 className="titulo">Tablero<span className="punto">.</span></h1>
+        <div className="cifras">
+          <div><b>{pesos(t.recaudado)}</b><span>recaudado en {t.aportes} aportes</span></div>
+          <div><b>{pesos(Math.round(t.recaudado * COMISION))}</b><span>comisión de Club +</span></div>
+          <div><b>{t.proyectosActivos}</b><span>proyectos activos en {t.clubes} clubes</span></div>
+          <div className={esperan ? "atencion" : undefined}><b>{esperan}</b><span>esperan tu revisión</span></div>
+        </div>
+        <div style={{ borderTop: "2px solid var(--marino)" }}>
+          <div className="fila"><span className="gris">Proyectos por revisar</span><b>{t.proyectosPorRevisar}</b></div>
+          <div className="fila"><span className="gris">Rendiciones por revisar</span><b>{t.rendicionesPorRevisar}</b></div>
+          <div className="fila">
+            <span className="gris">Transferencias que los clubes tienen por confirmar</span>
+            <Link href="/admin/aportes?estado=pendiente" className="fuerte">{t.transferenciasPorConfirmar}</Link>
+          </div>
+          <div className="fila">
+            <span className="gris">Propuestas de empresas sin contactar</span>
+            <Link href="/admin/empresas" className="fuerte">{t.propuestasNuevas}</Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="columna">
+        <h2 className="titulo">Etapas por vencer<span className="punto">.</span></h2>
+        {porVencer.length === 0 && <p className="parrafo">Ninguna etapa vence en los próximos 7 días.</p>}
+        {porVencer.length > 0 && (
+          <div style={{ borderTop: "2px solid var(--marino)" }}>
+            {porVencer.map((e) => (
+              <div key={e.slug + e.numero} className="fila">
+                <span>
+                  <Link href={`/proyectos/${e.slug}`} className="fuerte">{e.proyecto}</Link>
+                  <span className="gris"> · {e.club} · etapa {e.numero} · {Math.min(100, Math.round((e.recaudado / e.meta) * 100))}%</span>
+                </span>
+                <b className={e.dias <= 2 ? "azul" : undefined}>
+                  {e.dias < 0 ? "Vencida" : e.dias === 0 ? "Vence hoy" : e.dias === 1 ? "Queda 1 día" : `Quedan ${e.dias} días`}
+                </b>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="columna">
+        <h2 className="titulo">Proyectos por revisar<span className="punto">.</span></h2>
         {proyectos.length === 0 && <p className="parrafo">No hay proyectos esperando revisión.</p>}
         {proyectos.map((p, i) => (
           <div key={p.id} className="bloque azul-b">
