@@ -316,6 +316,10 @@ export async function actualizarClub(
   );
 }
 
+export async function cambiarEscudo(clubId: number, escudoId: string) {
+  await sql("update clubes set escudo_id = $2 where id = $1", [clubId, escudoId]);
+}
+
 export async function agregarFotoClub(clubId: number, archivoId: string, pie: string) {
   await sql("insert into fotos_club (club_id, archivo_id, pie) values ($1, $2, $3)", [clubId, archivoId, pie]);
 }
@@ -750,12 +754,13 @@ export interface ClubAdmin {
   ciudad: string;
   alias: string;
   mpUsuarioId: string | null;
+  escudoId: string | null;
   proyectos: number;
 }
 
 export async function clubesAdmin() {
   return sql<ClubAdmin>(
-    `select c.id, c.slug, c.nombre, l.nombre as liga, c.ciudad, c.alias, c.mp_usuario_id as "mpUsuarioId",
+    `select c.id, c.slug, c.nombre, l.nombre as liga, c.ciudad, c.alias, c.mp_usuario_id as "mpUsuarioId", c.escudo_id as "escudoId",
        (select count(*) from proyectos p where p.club_id = c.id)::int as proyectos
      from clubes c left join ligas l on l.id = c.liga_id order by c.nombre`,
   );
