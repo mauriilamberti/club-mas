@@ -121,3 +121,10 @@ from (values
   ('arcos-los-lapachos', 'aporte', 50000, 'Corralón Norte', 'Corralón Norte SA', '30-70000003-0', 'Ana Ríos', 'ana@corralonnorte.demo', '388 400-0003', 'nueva', interval '5 hours')
 ) as v(slug, tipo, monto, nombre_visible, razon_social, cuit, contacto, email, telefono, estado, hace)
 join proyectos p on p.slug = v.slug;
+
+-- Club + Socios: beneficios de ejemplo (comercios y montos inventados)
+insert into beneficios (club_id, ofrece, titulo, detalle, nivel_minimo, vence) values
+  (1, (select nombre from clubes where id = 1), '2x1 en la entrada general', 'En los partidos de local del torneo. Mostrá tu credencial en la boletería.', 1, null),
+  (null, 'Ferretería Don Lucho', '10% de descuento en efectivo', 'En toda la ferretería, de lunes a sábado. No se suma a otras promociones.', 1, current_date + 90),
+  (null, 'Panadería La Esquina', 'Una docena de facturas a mitad de precio', 'Los domingos a la mañana, una por credencial.', 2, null),
+  (2, (select nombre from clubes where id = 2), 'Cuota de la escuelita bonificada el primer mes', 'Para una inscripción nueva en cualquier categoría.', 3, null);

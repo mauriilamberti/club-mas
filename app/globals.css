@@ -1249,3 +1249,127 @@ a.club-chico {
     align-items: start;
   }
 }
+
+/* ───────── Club + Socios ───────── */
+.socios-arriba {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 900px) {
+  .socios-arriba {
+    grid-template-columns: 1.2fr 1fr;
+    gap: 56px;
+    align-items: center;
+  }
+}
+.mases {
+  display: inline-flex;
+  gap: 3px;
+  color: var(--azul);
+}
+.niveles {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 700px) {
+  .niveles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.niveles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 0;
+  border-top: 2px solid var(--marino);
+}
+.niveles b {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  margin-top: 8px;
+}
+.niveles span:last-child {
+  font-size: 14px;
+  color: var(--texto-2);
+}
+.beneficios {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 700px) {
+  .beneficios {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.beneficio {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--azul);
+  border-radius: 12px;
+}
+.beneficio.bloqueado {
+  border-left-color: var(--linea);
+  opacity: 0.6;
+}
+.marca-socio {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--azul);
+  white-space: nowrap;
+}
+.credencial {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  aspect-ratio: 1.586;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--marino);
+  color: #fff;
+  box-shadow: 0 18px 40px -18px rgba(11, 22, 40, 0.55);
+}
+.credencial-arriba,
+.credencial-abajo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.credencial .mases {
+  color: var(--azul-claro);
+}
+.credencial-logo {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+}
+.credencial-logo i {
+  font-style: normal;
+  color: var(--azul-claro);
+}
+.credencial-logo em {
+  font-style: normal;
+  font-weight: 400;
+  opacity: 0.75;
+}
+.credencial-nombre {
+  font-size: clamp(22px, 6vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  line-height: 1.1;
+}
+.credencial-nivel {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--azul-claro);
+}
+.credencial-abajo {
+  font-size: 12px;
+  opacity: 0.75;
+}

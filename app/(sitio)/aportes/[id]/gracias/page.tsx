@@ -75,6 +75,16 @@ export default async function Gracias({ params, searchParams }: Props) {
         Compartir por WhatsApp
       </a>
       <Link href={`/proyectos/${p.slug}`} className="boton secundario ancho">Ver el proyecto</Link>
+      {aporte.aportante === "persona" && (
+        <div className="bloque azul-b">
+          <p className="subtitulo">Ya sos parte de Club + Socios.</p>
+          <p className="parrafo">
+            Por haber aportado tenés tu credencial y beneficios de los clubes y comercios que acompañan. Entrás con el
+            correo que acabás de dejar.
+          </p>
+          <Link href="/socios" className="boton secundario ancho">Conocer Club + Socios</Link>
+        </div>
+      )}
     </div>
   );
 }

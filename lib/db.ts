@@ -22,6 +22,8 @@ interface Motor {
 }
 
 const TABLAS = [
+  "beneficios",
+  "socios",
   "propuestas_empresa",
   "bajas_correo",
   "correos",
@@ -44,6 +46,7 @@ const MIGRACIONES: [string, string][] = [
     "0003_empresas_en_proyecto.sql",
     "not exists (select 1 from information_schema.columns where table_name = 'propuestas_empresa' and column_name = 'acordada_el')",
   ],
+  ["0004_socios.sql", "to_regclass('public.beneficios') is null"],
 ];
 
 function leerSql(...partes: string[]) {

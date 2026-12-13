@@ -1,7 +1,7 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
-import { COMISION, DIAS_POR_ETAPA, metaDesdePresupuesto, urlBase } from "./config";
+import { COMISION, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
 import { pesos, slugificar } from "./formato";
 
 // ───────────────────────── Tipos ─────────────────────────
@@ -218,7 +218,9 @@ export async function etapasDeProyecto(proyectoId: number): Promise<Etapa[]> {
 /** Quiénes aportaron: solo nombres, nunca montos, DNI ni correos. */
 export async function muro(proyectoId: number, limite = 12) {
   const filas = await sql<F>(
-    `select a.nombre, a.apellido, a.anonimo, a.aportante, a.confirmado_el
+    `select a.nombre, a.apellido, a.anonimo, a.aportante, a.confirmado_el,
+       (select count(distinct e2.proyecto_id) from aportes a2 join etapas e2 on e2.id = a2.etapa_id
+        where a2.estado = 'confirmado' and a2.email <> '' and lower(a2.email) = lower(a.email)) as proyectos
      from aportes a join etapas e on e.id = a.etapa_id
      where e.proyecto_id = $1 and a.estado = 'confirmado'
      order by a.confirmado_el desc limit $2`,
@@ -227,6 +229,8 @@ export async function muro(proyectoId: number, limite = 12) {
   return filas.map((f) => ({
     nombre: f.anonimo ? "Anónimo" : `${f.nombre} ${f.apellido}`.trim(),
     empresa: f.aportante === "empresa",
+    // Marca de Club + Socios: solo desde el segundo nivel y nunca para anónimos o empresas.
+    nivelSocio: f.anonimo || f.aportante === "empresa" ? 0 : (nivelSocio(Number(f.proyectos))?.nivel ?? 0),
     cuando: f.confirmado_el as Date,
   }));
 }
@@ -477,7 +481,11 @@ export async function confirmarAporte(id: string, opciones: { miembroId?: number
     `Constancia de tu aporte a ${aporte.clubNombre}`,
     `Hola ${aporte.nombre}:\n\nRecibimos tu aporte de ${pesos(aporte.monto)} para "${aporte.proyectoTitulo}" de ${aporte.clubNombre}.\n\n` +
       `Aportante: ${aporte.nombre} ${aporte.apellido}${aporte.dni ? ` · DNI ${aporte.dni}` : ""}\nMedio: ${nombreMedio(aporte.medio)}\nCódigo: ${aporte.id.slice(0, 8)}\n\n` +
-      `Podés seguir el avance en ${urlBase()}/proyectos/${aporte.proyectoSlug}\n\nGracias por bancar a tu club.`,
+      `Podés seguir el avance en ${urlBase()}/proyectos/${aporte.proyectoSlug}\n\n` +
+      (aporte.aportante === "persona"
+        ? `Con este aporte ya sos parte de Club + Socios. Tu credencial y los beneficios están en ${urlBase()}/socios\n\n`
+        : "") +
+      `Gracias por bancar a tu club.`,
   );
   await revisarEtapaCompleta(aporte.etapaId);
   return true;

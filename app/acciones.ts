@@ -39,8 +39,16 @@ import { activacionValida, enlaceActivacion } from "@/lib/invitaciones";
 import { MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO } from "@/lib/config";
 import { pesos } from "@/lib/formato";
 import { crearPreferencia, mercadoPagoActivo } from "@/lib/mercadopago";
-import { abrirSesion, exigirAdmin, exigirClub, ingresar, salir } from "@/lib/sesion";
+import { abrirSesion, exigirAdmin, exigirClub, ingresar, miembroActual, salir } from "@/lib/sesion";
 import { reiniciarDatos, sqlUno } from "@/lib/db";
+import {
+  abrirSesionSocio,
+  activarBeneficio,
+  cerrarSesionSocio,
+  crearBeneficio,
+  enlaceSocio,
+  socioPorEmail,
+} from "@/lib/socios";
 import { ESCENAS } from "@/components/escenas";
 
 export interface Estado {
@@ -474,4 +482,87 @@ export async function adminQuitarFoto(f: FormData) {
   const clubId = Number(texto(f, "club"));
   await quitarFotoClub(clubId, Number(texto(f, "id")));
   redirect(`/admin/clubes/${clubId}`);
+}
+
+// ───────────────────────── Club + Socios ─────────────────────────
+
+/** La persona pide entrar con su correo. La respuesta es la misma tenga o no aportes, para no revelar quién aportó. */
+export async function pedirAccesoSocio(_: Estado, f: FormData): Promise<Estado> {
+  const email = texto(f, "email").toLowerCase().slice(0, 120);
+  if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  const socioId = await socioPorEmail(email);
+
+  // En la demo los correos de ejemplo no existen y puede no haber envío real: se entra directo.
+  if (socioId && MODO_DEMO && (!process.env.RESEND_API_KEY || email.endsWith(".demo"))) {
+    await abrirSesionSocio(socioId);
+    redirect("/socios/credencial?demo=1");
+  }
+  if (socioId) {
+    const asunto = "Tu credencial de Club + Socios";
+    const reciente = await sqlUno(
+      "select 1 as si from correos where para = $1 and asunto = $2 and creado_el > now() - interval '2 minutes'",
+      [email, asunto],
+    );
+    if (!reciente)
+      await enviarCorreo(
+        email,
+        asunto,
+        `Hola:\n\nCon este enlace entrás a tu credencial y a los beneficios de Club + Socios. Vale una hora.\n\n${enlaceSocio(socioId)}\n\nSi no lo pediste vos, no hace falta que hagas nada.`,
+      );
+  }
+  redirect("/socios?enviado=1");
+}
+
+export async function salirSocio() {
+  await cerrarSesionSocio();
+  redirect("/socios");
+}
+
+function datosBeneficio(f: FormData) {
+  const titulo = texto(f, "titulo").slice(0, 80);
+  const detalle = texto(f, "detalle").slice(0, 300);
+  const nivelMinimo = Number(texto(f, "nivel")) || 1;
+  const vence = texto(f, "vence");
+  if (!titulo) return { error: "Escribí el beneficio en una frase." };
+  if (![1, 2, 3].includes(nivelMinimo)) return { error: "Elegí para quién es." };
+  if (vence && !/^\d{4}-\d{2}-\d{2}$/.test(vence)) return { error: "Revisá la fecha de vencimiento." };
+  return { titulo, detalle, nivelMinimo, vence: vence || null };
+}
+
+/** El equipo de Club + carga un beneficio, de un club o de un comercio o empresa. */
+export async function accionCrearBeneficio(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const d = datosBeneficio(f);
+  if ("error" in d) return d;
+  const club = texto(f, "club") ? await clubPorId(Number(texto(f, "club"))) : null;
+  const ofrece = (club?.nombre ?? texto(f, "ofrece")).slice(0, 80);
+  if (!ofrece) return { error: "Elegí la entidad o escribí el nombre del comercio que lo ofrece." };
+  await crearBeneficio({ ...d, clubId: club?.id ?? null, ofrece, miembroId: m.id });
+  redirect("/admin/socios");
+}
+
+/** El club carga un beneficio propio desde su panel. */
+export async function accionBeneficioClub(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirClub();
+  const d = datosBeneficio(f);
+  if ("error" in d) return d;
+  await crearBeneficio({ ...d, clubId: m.clubId, ofrece: m.clubNombre, miembroId: m.id });
+  redirect("/panel/beneficios");
+}
+
+export async function accionActivarBeneficio(f: FormData) {
+  const m = await miembroDePanel();
+  const id = Number(texto(f, "id"));
+  const activo = texto(f, "activo") === "1";
+  if (m.rol === "admin") await activarBeneficio(id, activo);
+  else await activarBeneficio(id, activo, m.clubId);
+  redirect(m.rol === "admin" ? "/admin/socios" : "/panel/beneficios");
+}
+
+async function miembroDePanel() {
+  const m = await miembroActual();
+  if (!m) redirect("/ingresar");
+  if (m.rol === "admin") return { rol: "admin" as const, clubId: 0 };
+  if (!m.clubId) redirect("/ingresar");
+  return { rol: "club" as const, clubId: m.clubId };
 }

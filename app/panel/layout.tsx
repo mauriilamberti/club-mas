@@ -26,6 +26,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             ["/panel/rendir", "Rendir"],
             ["/panel/compartir", "Compartir"],
             ["/panel/club", "Club"],
+            ["/panel/beneficios", "Beneficios"],
           ]}
         />
         <main className="columna cuerpo entra">{children}</main>

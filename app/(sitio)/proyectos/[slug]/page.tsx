@@ -6,7 +6,7 @@ import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
 import { Copiar } from "@/components/formularios";
-import { urlBase } from "@/lib/config";
+import { nombreNivel, urlBase } from "@/lib/config";
 import { escenaDe } from "@/components/escenas";
 import { Escudo, Frase, Tilde, etapaTexto, fraseTexto, plazoTexto } from "@/components/piezas";
 
@@ -147,6 +147,7 @@ export default async function PaginaProyecto({ params }: Props) {
                 <div key={i} className="fila">
                   <b style={{ fontWeight: 600 }}>{a.nombre}</b>
                   {a.empresa && <span className="chico">empresa</span>}
+                  {a.nivelSocio >= 2 && <Link href="/socios" className="marca-socio" title="Bancó más de un proyecto">{nombreNivel(a.nivelSocio)}</Link>}
                 </div>
               ))}
             </div>
