@@ -3,6 +3,7 @@ import { accionCrearClub, accionCrearLiga, accionInvitar } from "@/app/acciones"
 import { clubesAdmin, ligas, usuariosDeClubes } from "@/lib/datos";
 import { enlaceActivacion } from "@/lib/invitaciones";
 import { Copiar, Formulario } from "@/components/formularios";
+import { Escudo } from "@/components/piezas";
 
 const AVISOS: Record<string, string> = {
   liga: "Listo: la liga quedó creada.",
@@ -24,9 +25,13 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
           const suyos = usuarios.filter((u) => u.clubId === c.id);
           return (
             <div key={c.id} className="bloque azul-b">
-              <div>
-                <p className="subtitulo"><Link href={`/clubes/${c.slug}`}>{c.nombre}</Link></p>
-                <p className="chico">{[c.liga ?? "Sin liga", c.ciudad].filter(Boolean).join(" · ")}</p>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                <Escudo id={c.escudoId} nombre={c.nombre} />
+                <div style={{ flex: 1 }}>
+                  <p className="subtitulo"><Link href={`/clubes/${c.slug}`}>{c.nombre}</Link></p>
+                  <p className="chico">{[c.liga ?? "Sin liga", c.ciudad].filter(Boolean).join(" · ")}</p>
+                </div>
+                <Link href={`/admin/clubes/${c.id}`} className="boton secundario chico-b">Escudo y fotos</Link>
               </div>
               <div>
                 <div className="fila"><span className="gris">Proyectos</span><b>{c.proyectos}</b></div>
@@ -88,7 +93,7 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
           <label className="campo">Barrio<input type="text" name="barrio" maxLength={60} /></label>
           <label className="campo">Ciudad<input type="text" name="ciudad" maxLength={60} placeholder="San Salvador de Jujuy" /></label>
         </Formulario>
-        <p className="chico">El escudo, las fotos, la historia y el alias los carga después el club desde su panel.</p>
+        <p className="chico">El escudo y las fotos los podés subir vos desde Escudo y fotos, o el club desde su panel. La historia y el alias los carga el club.</p>
       </section>
 
       <section className="columna">

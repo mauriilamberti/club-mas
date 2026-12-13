@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
+import { empresasDeProyecto, etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
@@ -34,7 +34,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PaginaProyecto({ params }: Props) {
   const p = await cargar((await params).slug);
   if (!p) notFound();
-  const [etapas, aportantes] = await Promise.all([etapasDeProyecto(p.id), muro(p.id)]);
+  const [etapas, aportantes, empresas] = await Promise.all([etapasDeProyecto(p.id), muro(p.id), empresasDeProyecto(p.id)]);
+  const ig = empresas.igualacion;
 
   return (
     <>
@@ -49,6 +50,9 @@ export default async function PaginaProyecto({ params }: Props) {
               <Frase p={p} />
             </h1>
             <p className="parrafo" style={{ marginTop: 10 }}>{p.titulo}</p>
+            {empresas.patrocinador && (
+              <p className="patrocina">Proyecto patrocinado por <b>{empresas.patrocinador}</b></p>
+            )}
           </div>
           <div>
             <EscenaViva escena={p.escena} pct={p.pct} />
@@ -78,6 +82,19 @@ export default async function PaginaProyecto({ params }: Props) {
               <span>{p.aportes} aportes</span>
             </div>
           </div>
+          {ig && p.abierta && ig.igualado < ig.tope && (
+            <div className="iguala">
+              <p className="iguala-titulo">Tu aporte vale doble<span className="mas" aria-hidden="true"> +</span></p>
+              <p>
+                Por cada $1 que pongas, <b>{ig.nombre}</b> pone otro, hasta {pesos(ig.tope)}.
+                {ig.igualado > 0 && <> Ya lleva igualados <b>{pesos(ig.igualado)}</b>.</>}
+              </p>
+              <p className="iguala-chico">Lo igualado se suma a la barra cuando la empresa transfiere y el club lo confirma.</p>
+            </div>
+          )}
+          {ig && (!p.abierta || ig.igualado >= ig.tope) && (
+            <p className="nota"><b className="fuerte">{ig.nombre}</b> igualó {pesos(ig.igualado)} de los aportes de la gente.</p>
+          )}
           {p.abierta ? (
             <AporteRapido slug={p.slug} />
           ) : (

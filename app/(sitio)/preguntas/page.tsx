@@ -11,7 +11,11 @@ const preguntas = [
   ["¿Recibo un comprobante?", "Te llega una constancia por correo. Por ahora los aportes no dan certificado para deducir impuestos."],
   ["Transferí y no aparece mi aporte", "Las transferencias quedan pendientes hasta que el club confirma que recibió la plata. Recién ahí suman a la barra."],
   ["¿Qué pasa si no se llega a la meta?", "Cada etapa tiene un plazo de 30 días. Si vence sin llegar a la meta, el club compra lo que alcance con lo recaudado y lo rinde igual, con resumen de la compra y fotos."],
-  ["Soy una empresa, ¿cómo aporto?", `Podés hacer un aporte con agradecimiento, patrocinar un proyecto o igualar lo que aporta la gente. Escribinos a ${CORREO_CONTACTO}.`],
+  ["¿Puedo pedir que me devuelvan el aporte?", "Los aportes son voluntarios y no tienen devolución, porque el club los usa para la compra de la etapa. Si hubo un error en el pago, por ejemplo un monto equivocado o un cobro duplicado, escribinos y lo resolvemos con el club."],
+  ["¿Qué pasa si el club no rinde?", "No se le abre la etapa siguiente y el proyecto queda marcado como pendiente de rendición a la vista de todos. Club + puede dar de baja al club de la plataforma."],
+  ["¿Quién elige los proyectos?", "Los propone cada club. Antes de publicarlos, Club + revisa que el presupuesto tenga una cotización que lo respalde."],
+  ["Soy una empresa, ¿cómo aporto?", "Podés hacer un aporte con agradecimiento, patrocinar un proyecto o igualar lo que aporta la gente. En la página de cada proyecto hay un enlace para sumar a tu empresa: dejás tus datos y te contactamos."],
+  ["Soy de un club, ¿cómo me sumo?", `Escribinos a ${CORREO_CONTACTO}. Firmamos un acuerdo simple, te damos acceso al panel y cargás tu primer proyecto.`],
 ];
 
 export default function Preguntas() {

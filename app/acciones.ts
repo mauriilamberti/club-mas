@@ -23,6 +23,8 @@ import {
   rechazarAporte,
   etapasDeProyecto,
   ESTADOS_PROPUESTA,
+  cambiarEscudo,
+  clubPorId,
   TIPOS_PROPUESTA,
   cambiarEstadoPropuesta,
   crearClub,
@@ -430,4 +432,45 @@ export async function accionEstadoPropuesta(f: FormData) {
   const estado = texto(f, "estado");
   if (estado in ESTADOS_PROPUESTA) await cambiarEstadoPropuesta(Number(texto(f, "id")), estado);
   redirect("/admin/empresas");
+}
+
+// ───────────────────────── Equipo de Club +: escudo y fotos de una entidad ─────────────────────────
+
+export async function adminCambiarEscudo(_: Estado, f: FormData): Promise<Estado> {
+  await exigirAdmin();
+  const club = await clubPorId(Number(texto(f, "club")));
+  if (!club) return { error: "No encontramos la entidad." };
+  let escudoId: string | null;
+  try {
+    escudoId = await guardarArchivo(f.get("escudo"), true, true);
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  if (!escudoId) return { error: "Elegí la imagen del escudo." };
+  await cambiarEscudo(club.id, escudoId);
+  redirect(`/admin/clubes/${club.id}?ok=escudo`);
+}
+
+export async function adminSubirFoto(_: Estado, f: FormData): Promise<Estado> {
+  await exigirAdmin();
+  const club = await clubPorId(Number(texto(f, "club")));
+  if (!club) return { error: "No encontramos la entidad." };
+  if ((await fotosDeClub(club.id)).length >= MAXIMO_FOTOS_CLUB)
+    return { error: `Cada entidad puede tener hasta ${MAXIMO_FOTOS_CLUB} fotos. Quitá una para sumar otra.` };
+  let archivoId: string | null;
+  try {
+    archivoId = await guardarArchivo(f.get("foto"), true, true);
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  if (!archivoId) return { error: "Elegí una foto." };
+  await agregarFotoClub(club.id, archivoId, texto(f, "pie").slice(0, 80));
+  redirect(`/admin/clubes/${club.id}?ok=foto`);
+}
+
+export async function adminQuitarFoto(f: FormData) {
+  await exigirAdmin();
+  const clubId = Number(texto(f, "club"));
+  await quitarFotoClub(clubId, Number(texto(f, "id")));
+  redirect(`/admin/clubes/${clubId}`);
 }

@@ -11,7 +11,7 @@ export function NavPanel({ enlaces }: { enlaces: [string, string][] }) {
   return (
     <nav className="panel-nav" aria-label="Secciones del panel">
       {enlaces.map(([href, etiqueta]) => (
-        <Link key={href} href={href} aria-current={ruta === href ? "page" : undefined}>
+        <Link key={href} href={href} aria-current={ruta === href || (href.split("/").length > 2 && ruta.startsWith(href + "/")) ? "page" : undefined}>
           {etiqueta}
         </Link>
       ))}
