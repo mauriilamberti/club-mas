@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { clubPorSlug, notasDeClub, proyectosDeClub } from "@/lib/datos";
+import { clubPorSlug, fotosDeClub, notasDeClub, proyectosDeClub } from "@/lib/datos";
 import { fechaLarga } from "@/lib/formato";
-import { TarjetaProyecto } from "@/components/piezas";
+import { Escudo, TarjetaProyecto } from "@/components/piezas";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ ver?: string }> };
 
@@ -16,13 +16,13 @@ export default async function PaginaClub({ params, searchParams }: Props) {
   const club = await clubPorSlug((await params).slug);
   if (!club) notFound();
   const verClub = (await searchParams).ver === "club";
-  const [todos, notas] = await Promise.all([proyectosDeClub(club.id), notasDeClub(club.id)]);
+  const [todos, notas, fotos] = await Promise.all([proyectosDeClub(club.id), notasDeClub(club.id), fotosDeClub(club.id)]);
   const proyectos = todos.filter((p) => p.estado === "publicado" || p.estado === "finalizado");
 
   return (
     <div className="media columna cuerpo entra">
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <span className="inicial grande" aria-hidden="true">{club.nombre.replace(/^Club (Atlético |Deportivo )?/, "")[0]}</span>
+        <Escudo id={club.escudoId} nombre={club.nombre} clase="grande" />
         <div>
           <h1 className="titulo" style={{ fontSize: 26 }}>{club.nombre}</h1>
           <p className="chico" style={{ marginTop: 4 }}>
@@ -52,6 +52,17 @@ export default async function PaginaClub({ params, searchParams }: Props) {
 
       {verClub && (
         <div className="bloque" style={{ gap: 16 }}>
+          {fotos.length > 0 && (
+            <div className="fotos-club">
+              {fotos.map((f) => (
+                <figure key={f.id}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/archivos/${f.archivoId}`} alt={f.pie || `Foto de ${club.nombre}`} loading="lazy" />
+                  {f.pie && <figcaption>{f.pie}</figcaption>}
+                </figure>
+              ))}
+            </div>
+          )}
           <div>
             <h2 className="subtitulo">Quiénes somos</h2>
             <p className="parrafo">{club.historia}</p>

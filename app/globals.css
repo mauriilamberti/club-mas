@@ -904,3 +904,51 @@ input.suelto {
   font-size: 16px;
   background: #fff;
 }
+
+/* ── Identidad del club ── */
+.escudo {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  flex: none;
+}
+.escudo.grande {
+  width: 84px;
+  height: 84px;
+}
+.escudo.mini,
+.inicial.mini {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.club-chico {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--texto-2);
+}
+a.club-chico {
+  color: var(--azul);
+  font-weight: 600;
+}
+.fotos-club {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.fotos-club figure {
+  margin: 0;
+}
+.fotos-club img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #dce3ee;
+}
+.fotos-club figcaption {
+  font-size: 13px;
+  color: var(--texto-2);
+  margin-top: 6px;
+}

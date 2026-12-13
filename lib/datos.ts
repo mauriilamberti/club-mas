@@ -17,6 +17,7 @@ export interface Proyecto {
   clubId: number;
   clubSlug: string;
   clubNombre: string;
+  clubEscudoId: string | null;
   /** Etapa que se muestra: la que está en curso, o la última si ya terminó todo. */
   etapaId: number;
   etapaNumero: number;
@@ -81,6 +82,7 @@ export interface Club {
   historia: string;
   conduccion: string;
   actividades: string;
+  escudoId: string | null;
   alias: string;
   titular: string;
   cuit: string;
@@ -111,7 +113,7 @@ type F = Record<string, any>;
 
 const SELECT_PROYECTO = `
   select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.escena, p.estado,
-    c.id as club_id, c.slug as club_slug, c.nombre as club_nombre,
+    c.id as club_id, c.slug as club_slug, c.nombre as club_nombre, c.escudo_id as club_escudo_id,
     e.id as etapa_id, e.numero as etapa_numero, e.titulo as etapa_titulo, e.estado as etapa_estado,
     e.meta, e.fecha_limite::text as fecha_limite,
     (e.fecha_limite < current_date) as vencida,
@@ -143,6 +145,7 @@ function aProyecto(f: F): Proyecto {
     clubId: f.club_id,
     clubSlug: f.club_slug,
     clubNombre: f.club_nombre,
+    clubEscudoId: f.club_escudo_id,
     etapaId: f.etapa_id,
     etapaNumero: f.etapa_numero,
     etapaTitulo: f.etapa_titulo,
@@ -243,7 +246,7 @@ export async function ligaPorSlug(slug: string) {
 }
 
 const SELECT_CLUB = `
-  select c.id, c.slug, c.nombre, c.barrio, c.ciudad, c.historia, c.conduccion, c.actividades,
+  select c.id, c.slug, c.nombre, c.barrio, c.ciudad, c.historia, c.conduccion, c.actividades, c.escudo_id,
     c.alias, c.titular, c.cuit, l.nombre as liga_nombre, l.slug as liga_slug
   from clubes c left join ligas l on l.id = c.liga_id`;
 
@@ -257,6 +260,7 @@ function aClub(f: F): Club {
     historia: f.historia,
     conduccion: f.conduccion,
     actividades: f.actividades,
+    escudoId: f.escudo_id,
     alias: f.alias,
     titular: f.titular,
     cuit: f.cuit,
@@ -287,14 +291,48 @@ export async function notasDeClub(clubId: number) {
   );
 }
 
+export async function fotosDeClub(clubId: number) {
+  return sql<{ id: number; archivoId: string; pie: string }>(
+    'select id, archivo_id as "archivoId", pie from fotos_club where club_id = $1 order by id',
+    [clubId],
+  );
+}
+
+export const MAXIMO_FOTOS_CLUB = 8;
+
+/** El club edita su identidad: textos y, si subió uno nuevo, el escudo. */
+export async function actualizarClub(
+  clubId: number,
+  d: { barrio: string; ciudad: string; historia: string; conduccion: string; actividades: string; escudoId: string | null },
+) {
+  await sql(
+    `update clubes set barrio = $2, ciudad = $3, historia = $4, conduccion = $5, actividades = $6,
+       escudo_id = coalesce($7, escudo_id) where id = $1`,
+    [clubId, d.barrio, d.ciudad, d.historia, d.conduccion, d.actividades, d.escudoId],
+  );
+}
+
+export async function agregarFotoClub(clubId: number, archivoId: string, pie: string) {
+  await sql("insert into fotos_club (club_id, archivo_id, pie) values ($1, $2, $3)", [clubId, archivoId, pie]);
+}
+
+export async function quitarFotoClub(clubId: number, fotoId: number) {
+  await sql("delete from fotos_club where id = $2 and club_id = $1", [clubId, fotoId]);
+}
+
+export async function agregarNota(clubId: number, texto: string) {
+  await sql("insert into notas_club (club_id, texto) values ($1, $2)", [clubId, texto]);
+}
+
 // ───────────────────────── Archivos ─────────────────────────
 
 const TIPOS_PERMITIDOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 const PESO_MAXIMO = 4 * 1024 * 1024;
 
 /** Guarda un archivo subido. Devuelve su id, o null si no vino archivo. */
-export async function guardarArchivo(archivo: FormDataEntryValue | null, publico: boolean) {
+export async function guardarArchivo(archivo: FormDataEntryValue | null, publico: boolean, soloImagen = false) {
   if (!archivo || typeof archivo === "string" || archivo.size === 0) return null;
+  if (soloImagen && archivo.type === "application/pdf") throw new Error("Tiene que ser una imagen (JPG, PNG o WebP).");
   if (!TIPOS_PERMITIDOS.includes(archivo.type)) throw new Error("El archivo tiene que ser una foto (JPG, PNG) o un PDF.");
   if (archivo.size > PESO_MAXIMO) throw new Error("El archivo pesa más de 4 MB.");
   const contenido = Buffer.from(await archivo.arrayBuffer());

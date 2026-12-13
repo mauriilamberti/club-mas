@@ -3,7 +3,7 @@ import { elegirDestacado, ligas, proyectosPublicados } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
 import { Barra, EscenaViva } from "@/components/avance";
 import { escenaDe } from "@/components/escenas";
-import { Flecha, Frase, TarjetaProyecto, etapaTexto } from "@/components/piezas";
+import { ClubChico, Flecha, Frase, TarjetaProyecto, etapaTexto } from "@/components/piezas";
 
 export default async function Inicio() {
   const [proyectos, listaLigas] = await Promise.all([proyectosPublicados(), ligas()]);
@@ -19,7 +19,8 @@ export default async function Inicio() {
             <p className="chico" style={{ marginTop: 8 }}>{escenaDe(destacado.escena).pie}</p>
           </Link>
           <div className="texto">
-            <p className="rotulo">Proyecto destacado · {destacado.clubNombre}</p>
+            <p className="rotulo">Proyecto destacado</p>
+            <ClubChico p={destacado} />
             <h1 className="frase frase-xl">
               <Frase p={destacado} />
             </h1>

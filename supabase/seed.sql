@@ -23,6 +23,14 @@ insert into clubes (id, slug, liga_id, nombre, barrio, ciudad, historia, conducc
    'Fútbol y hockey. Cuatro categorías de inferiores y un equipo de veteranos.',
    'los.lapachos.demo', 'Club Atlético Los Lapachos (ejemplo)', '30-00000000-0');
 
+-- Escudos de ejemplo (dibujos simples). Cada club sube el suyo desde su panel.
+insert into archivos (id, nombre, tipo, publico, contenido) values ('00000000-0000-4000-8000-000000000001', 'escudo-gorriti.svg', 'image/svg+xml', true, convert_to('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M60 6 104 20v38c0 28-18 46-44 56C34 104 16 86 16 58V20z" fill="#0B1628"/><path d="M16 30h88v8H16z" fill="#0B74D1"/><text x="60" y="76" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="46" fill="#fff">G</text></svg>', 'UTF8'));
+update clubes set escudo_id = '00000000-0000-4000-8000-000000000001' where slug = 'gorriti';
+insert into archivos (id, nombre, tipo, publico, contenido) values ('00000000-0000-4000-8000-000000000002', 'escudo-el-ceibo.svg', 'image/svg+xml', true, convert_to('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M60 6 104 20v38c0 28-18 46-44 56C34 104 16 86 16 58V20z" fill="#B4232C"/><path d="M56 6h8v108h-8z" fill="#fff" opacity=".18"/><text x="60" y="76" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="46" fill="#fff">C</text></svg>', 'UTF8'));
+update clubes set escudo_id = '00000000-0000-4000-8000-000000000002' where slug = 'el-ceibo';
+insert into archivos (id, nombre, tipo, publico, contenido) values ('00000000-0000-4000-8000-000000000003', 'escudo-los-lapachos.svg', 'image/svg+xml', true, convert_to('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M60 6 104 20v38c0 28-18 46-44 56C34 104 16 86 16 58V20z" fill="#B83280"/><path d="M16 58 104 20v10L16 68z" fill="#fff" opacity=".22"/><text x="60" y="76" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="46" fill="#fff">L</text></svg>', 'UTF8'));
+update clubes set escudo_id = '00000000-0000-4000-8000-000000000003' where slug = 'los-lapachos';
+
 insert into notas_club (club_id, fecha, texto) values
   (1, current_date - 6, 'La sexta ganó el clásico del barrio y quedó segunda en la tabla.'),
   (1, current_date - 20, 'Arrancó la inscripción para la escuelita de fútbol de verano.'),

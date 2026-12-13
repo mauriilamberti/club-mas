@@ -25,7 +25,7 @@ Accesos de ejemplo, en `/ingresar` (clave `demo1234`, o los botones de acceso r�
 
 1. Inicio, proyecto destacado, **Ver y aportar**. El dibujo se enciende con el avance.
 2. Aportar: monto, datos, **Pagar con Mercado Pago** (simulado) y la pantalla de gracias con la barra actualizada. O **Prefiero transferir al club**, con comprobante.
-3. Entrar como Club Gorriti: confirmar la transferencia, cargar un aporte en efectivo, compartir.
+3. Entrar como Club Gorriti: confirmar la transferencia, cargar un aporte en efectivo, compartir. En **Club** se cambia el escudo y se suben fotos.
 4. Cargar un aporte de $130.000 completa la etapa: se habilita **Rendir**.
 5. Entrar como equipo de Club +: aprobar la rendición. Se publica, se abre la etapa 2 con el sobrante y quedan los correos en **Correos**.
 6. En el panel de Club +, **Reiniciar los datos de ejemplo** deja todo como al principio.
@@ -53,6 +53,7 @@ Sin `DATABASE_URL` en Vercel el sitio también abre, pero la base vive en memori
 | Mercado Pago | `lib/mercadopago.ts`, `app/api/mp/webhook` |
 | Correos | `lib/correo.ts` |
 | Sesión del panel | `lib/sesion.ts` |
+| Identidad de cada club (escudo, fotos, textos, notas) | la carga el club en `/panel/club`; se ve en `/clubes/…` |
 | Imagen para compartir y vista previa del link | `app/api/compartir/[slug]` |
 | Textos de Cómo funciona, Preguntas, Privacidad, Términos | `app/(sitio)/…` |
 

@@ -31,6 +31,7 @@ const TABLAS = [
   "proyectos",
   "miembros",
   "notas_club",
+  "fotos_club",
   "clubes",
   "ligas",
 ];

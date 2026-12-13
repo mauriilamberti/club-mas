@@ -11,6 +11,29 @@ export function Logo({ href = "/" }: { href?: string }) {
   );
 }
 
+/** Escudo del club. Si todavía no subió uno, un círculo con su inicial. */
+export function Escudo({ id, nombre, clase = "" }: { id: string | null; nombre: string; clase?: string }) {
+  if (id) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className={`escudo ${clase}`} src={`/api/archivos/${id}`} alt={`Escudo de ${nombre}`} />;
+  }
+  return (
+    <span className={`inicial ${clase}`} aria-hidden="true">
+      {nombre.replace(/^Club (Atlético |Deportivo )?/, "")[0]}
+    </span>
+  );
+}
+
+/** Nombre del club con su escudo chico al lado. */
+export function ClubChico({ p }: { p: Proyecto }) {
+  return (
+    <span className="club-chico">
+      <Escudo id={p.clubEscudoId} nombre={p.clubNombre} clase="mini" />
+      {p.clubNombre}
+    </span>
+  );
+}
+
 /** La frase que manda en cada pantalla: "Faltan $X para prender las luces." */
 export function Frase({ p }: { p: Proyecto }) {
   if (p.estado === "finalizado") return <>Proyecto completo. Gracias a todos.</>;
@@ -43,7 +66,7 @@ export function etapaTexto(p: Proyecto) {
 export function TarjetaProyecto({ p, conClub = true }: { p: Proyecto; conClub?: boolean }) {
   return (
     <Link href={`/proyectos/${p.slug}`} className="tarjeta-proyecto">
-      {conClub && <span className="chico">{p.clubNombre}</span>}
+      {conClub && <ClubChico p={p} />}
       <span className="frase frase-m">
         <Frase p={p} />
       </span>

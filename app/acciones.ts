@@ -2,7 +2,13 @@
 
 import { redirect } from "next/navigation";
 import {
+  MAXIMO_FOTOS_CLUB,
+  actualizarClub,
+  agregarFotoClub,
+  agregarNota,
   aportePorId,
+  fotosDeClub,
+  quitarFotoClub,
   aprobarRendicion,
   confirmarAporte,
   crearAporte,
@@ -245,6 +251,55 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
     return { error: (error as Error).message };
   }
   redirect("/panel/rendir?enviada=1");
+}
+
+/** El club edita su identidad: escudo y textos de su sección. */
+export async function guardarClub(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirClub();
+  let escudoId: string | null;
+  try {
+    escudoId = await guardarArchivo(f.get("escudo"), true, true);
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  await actualizarClub(m.clubId, {
+    barrio: texto(f, "barrio").slice(0, 60),
+    ciudad: texto(f, "ciudad").slice(0, 60),
+    historia: texto(f, "historia").slice(0, 800),
+    conduccion: texto(f, "conduccion").slice(0, 400),
+    actividades: texto(f, "actividades").slice(0, 400),
+    escudoId,
+  });
+  redirect("/panel/club?guardado=1");
+}
+
+export async function subirFotoClub(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirClub();
+  if ((await fotosDeClub(m.clubId)).length >= MAXIMO_FOTOS_CLUB)
+    return { error: `Podés tener hasta ${MAXIMO_FOTOS_CLUB} fotos. Quitá una para sumar otra.` };
+  let archivoId: string | null;
+  try {
+    archivoId = await guardarArchivo(f.get("foto"), true, true);
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  if (!archivoId) return { error: "Elegí una foto." };
+  await agregarFotoClub(m.clubId, archivoId, texto(f, "pie").slice(0, 80));
+  redirect("/panel/club");
+}
+
+export async function quitarFoto(f: FormData) {
+  const m = await exigirClub();
+  await quitarFotoClub(m.clubId, Number(texto(f, "id")));
+  redirect("/panel/club");
+}
+
+export async function publicarNota(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirClub();
+  const nota = texto(f, "nota");
+  if (!nota) return { error: "Escribí la nota." };
+  await agregarNota(m.clubId, nota.slice(0, 200));
+  redirect("/panel/club");
 }
 
 // ───────────────────────── Panel de Club + ─────────────────────────

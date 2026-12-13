@@ -19,6 +19,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       "Content-Disposition": `inline; filename="${encodeURIComponent(archivo.nombre)}"`,
       "Cache-Control": archivo.publico ? "public, max-age=31536000, immutable" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     },
   });
 }

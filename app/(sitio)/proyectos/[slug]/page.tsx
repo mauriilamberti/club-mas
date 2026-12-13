@@ -6,7 +6,7 @@ import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
 import { escenaDe } from "@/components/escenas";
-import { Frase, Tilde, etapaTexto, fraseTexto } from "@/components/piezas";
+import { Escudo, Frase, Tilde, etapaTexto, fraseTexto } from "@/components/piezas";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -39,7 +39,8 @@ export default async function PaginaProyecto({ params }: Props) {
       <div className="proyecto entra">
         <div className="arriba">
           <div>
-            <Link href={`/clubes/${p.clubSlug}?ver=club`} className="enlace" style={{ fontSize: 14 }}>
+            <Link href={`/clubes/${p.clubSlug}?ver=club`} className="club-chico">
+              <Escudo id={p.clubEscudoId} nombre={p.clubNombre} clase="mini" />
               {p.clubNombre}
             </Link>
             <h1 className="frase frase-l" style={{ marginTop: 10 }}>
