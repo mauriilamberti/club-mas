@@ -976,3 +976,109 @@ a.club-chico {
   flex-wrap: wrap;
   gap: 10px;
 }
+
+/* ── Animación de entrada ── */
+.entrada {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  animation: entrada-salir 0.45s ease 1.9s forwards;
+}
+.entrada[hidden] {
+  display: none;
+}
+.entrada-logo {
+  display: flex;
+  align-items: center;
+  font-size: 64px;
+  font-weight: 800;
+  letter-spacing: -3px;
+  line-height: 1;
+  color: var(--marino);
+}
+.entrada-club {
+  opacity: 0;
+  animation: entrada-club 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s forwards;
+}
+.entrada-mas {
+  color: var(--azul);
+  opacity: 0;
+  transform-origin: 50% 55%;
+  animation:
+    entrada-mas 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 0.5s forwards,
+    entrada-latir 0.5s ease-in-out 1.3s;
+}
+.entrada-frase {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--marino);
+  opacity: 0;
+  animation: entrada-frase 0.5s ease 1s forwards;
+}
+.entrada-frase b {
+  font-weight: 700;
+  color: var(--azul);
+}
+@keyframes entrada-club {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes entrada-mas {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-180deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes entrada-latir {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes entrada-frase {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes entrada-salir {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrada {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .entrada-logo {
+    font-size: 96px;
+    letter-spacing: -4px;
+  }
+  .entrada-frase {
+    font-size: 22px;
+  }
+}
