@@ -990,7 +990,7 @@ a.club-chico {
   gap: 14px;
   padding: 24px;
   text-align: center;
-  animation: entrada-salir 0.45s ease 1.9s forwards;
+  animation: entrada-salir 0.5s ease 2.9s forwards;
 }
 .entrada[hidden] {
   display: none;

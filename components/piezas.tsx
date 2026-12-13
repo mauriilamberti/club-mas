@@ -109,7 +109,7 @@ export function plazoTexto(p: Proyecto) {
  * Es solo CSS; el script la saltea si ya se vio en esta pestaña.
  */
 export function Entrada() {
-  const guion = `(function(){var e=document.currentScript.previousElementSibling;try{if(sessionStorage.getItem("cm_entrada")||matchMedia("(prefers-reduced-motion: reduce)").matches){e.hidden=true;return}sessionStorage.setItem("cm_entrada","1")}catch(_){}window.__entradaHasta=performance.now()+2100})()`;
+  const guion = `(function(){var e=document.currentScript.previousElementSibling;try{if(sessionStorage.getItem("cm_entrada")||matchMedia("(prefers-reduced-motion: reduce)").matches){e.hidden=true;return}sessionStorage.setItem("cm_entrada","1")}catch(_){}window.__entradaHasta=performance.now()+3100})()`;
   return (
     <>
       <div className="entrada" aria-hidden="true" suppressHydrationWarning>
