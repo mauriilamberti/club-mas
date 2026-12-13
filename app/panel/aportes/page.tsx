@@ -1,3 +1,4 @@
+import { MONTO_MINIMO } from "@/lib/config";
 import { cargarAporteManual, confirmarTransferencia, rechazarTransferencia } from "@/app/acciones";
 import { aportesDeEtapa, nombreMedio } from "@/lib/datos";
 import { hace, pesos } from "@/lib/formato";
@@ -52,7 +53,7 @@ export default async function Aportes() {
             <Formulario accion={cargarAporteManual} enviar="Guardar aporte">
               <input type="hidden" name="proyecto" value={p.id} />
               <div className="dos">
-                <label className="campo">Monto<input type="number" name="monto" placeholder="$" min={1} required /></label>
+                <label className="campo">Monto<input type="number" name="monto" placeholder="$" min={MONTO_MINIMO} required /></label>
                 <label className="campo">
                   Medio
                   <select name="medio" defaultValue="efectivo">

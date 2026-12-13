@@ -180,7 +180,8 @@ export async function cargarAporteManual(_: Estado, f: FormData): Promise<Estado
     return { error: "No hay una etapa en curso para cargar aportes." };
   const monto = entero(texto(f, "monto"));
   const nombre = texto(f, "nombre");
-  if (monto <= 0 || monto > MONTO_MAXIMO) return { error: "Revisá el monto." };
+  if (monto < MONTO_MINIMO) return { error: `El aporte mínimo es de ${pesos(MONTO_MINIMO)}.` };
+  if (monto > MONTO_MAXIMO) return { error: "Revisá el monto." };
   if (!nombre) return { error: "Completá el nombre de quien aportó." };
   const empresa = f.get("empresa") === "on";
 
