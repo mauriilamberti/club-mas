@@ -3,7 +3,7 @@
 /** Montos sugeridos para aportar, iguales en todo el sitio. */
 export const MONTOS = [2000, 5000, 10000, 20000];
 export const MONTO_POR_DEFECTO = 5000;
-export const MONTO_MINIMO = 500;
+export const MONTO_MINIMO = 1000;
 export const MONTO_MAXIMO = 5_000_000;
 
 /** Cada etapa dura esta cantidad de días desde que se abre. */

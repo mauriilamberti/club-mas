@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { iniciarAporte, type Estado } from "@/app/acciones";
-import { MONTOS, MONTO_POR_DEFECTO } from "@/lib/config";
+import { MONTOS, MONTO_MINIMO, MONTO_POR_DEFECTO } from "@/lib/config";
 import { pesos } from "@/lib/formato";
 
 function useMonto(inicial: number) {
@@ -11,7 +11,8 @@ function useMonto(inicial: number) {
   const [fijo, setFijo] = useState(enLista ? inicial : MONTO_POR_DEFECTO);
   const [otro, setOtro] = useState(enLista || !inicial ? "" : String(inicial));
   const monto = Number(otro) > 0 ? Number(otro) : fijo;
-  return { fijo, otro, monto, setFijo, setOtro };
+  const bajo = monto < MONTO_MINIMO;
+  return { fijo, otro, monto, bajo, setFijo, setOtro };
 }
 
 function Selector({ m }: { m: ReturnType<typeof useMonto> }) {
@@ -40,11 +41,15 @@ function Selector({ m }: { m: ReturnType<typeof useMonto> }) {
           type="number"
           inputMode="numeric"
           name="otro"
-          min={0}
+          min={MONTO_MINIMO}
           placeholder="$"
           value={m.otro}
           onChange={(e) => m.setOtro(e.target.value)}
+          aria-invalid={m.bajo || undefined}
         />
+        <span className="ayuda" role={m.bajo ? "alert" : undefined} style={m.bajo ? { color: "var(--rojo)", fontWeight: 600 } : undefined}>
+          El aporte mínimo es de {pesos(MONTO_MINIMO)}.
+        </span>
       </label>
     </div>
   );
@@ -56,9 +61,15 @@ export function AporteRapido({ slug }: { slug: string }) {
   return (
     <div className="aporte-rapido">
       <Selector m={m} />
-      <Link href={`/proyectos/${slug}/aportar?monto=${m.monto}`} className="boton grande ancho">
-        Aportar {pesos(m.monto)} <span className="mas" aria-hidden="true">+</span>
-      </Link>
+      {m.bajo ? (
+        <button type="button" className="boton grande ancho" disabled>
+          Aportar {pesos(m.monto)}
+        </button>
+      ) : (
+        <Link href={`/proyectos/${slug}/aportar?monto=${m.monto}`} className="boton grande ancho">
+          Aportar {pesos(m.monto)} <span className="mas" aria-hidden="true">+</span>
+        </Link>
+      )}
       <p className="chico">
         Después completás nombre, apellido, DNI y correo, y pagás con Mercado Pago o transferencia.
       </p>
@@ -98,10 +109,10 @@ export function FormularioAporte({ slug, montoInicial, simulado }: { slug: strin
       </label>
       {estado.error && <p className="error" role="alert">{estado.error}</p>}
       <div className="columna" style={{ gap: 10 }}>
-        <button type="submit" name="medio" value="mercadopago" className="boton ancho" disabled={enviando}>
+        <button type="submit" name="medio" value="mercadopago" className="boton ancho" disabled={enviando || m.bajo}>
           Pagar {pesos(m.monto)} con Mercado Pago
         </button>
-        <button type="submit" name="medio" value="transferencia" className="boton secundario ancho" disabled={enviando}>
+        <button type="submit" name="medio" value="transferencia" className="boton secundario ancho" disabled={enviando || m.bajo}>
           Prefiero transferir al club
         </button>
       </div>
