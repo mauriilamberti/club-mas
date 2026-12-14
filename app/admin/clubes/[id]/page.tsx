@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminCambiarEscudo, adminQuitarFoto, adminSubirFoto } from "@/app/acciones";
-import { adminEditarClub, adminSuspenderClub } from "@/app/acciones-control";
+import { adminEditarClub, adminEditarDeportista, adminSuspenderClub } from "@/app/acciones-control";
+import { esDeportista, TIPOS_ENTIDAD } from "@/lib/config";
 import { MAXIMO_FOTOS_CLUB, clubPorId, fotosDeClub, ligas } from "@/lib/datos";
 import { Formulario } from "@/components/formularios";
 import { Escudo } from "@/components/piezas";
@@ -9,6 +10,7 @@ import { Escudo } from "@/components/piezas";
 const AVISOS: Record<string, string> = {
   escudo: "Listo: el escudo quedó cargado. Ya se ve en todo el sitio.",
   ficha: "Listo: la ficha quedó guardada.",
+  deportista: "Listo: los datos quedaron guardados.",
   suspendido: "La entidad quedó suspendida: sus proyectos no reciben aportes y sus usuarios no pueden entrar.",
   reactivado: "La entidad volvió a estar activa.",
   foto: "Listo: la foto quedó cargada en la sección del club.",
@@ -62,7 +64,48 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
       </section>
 
       <section className="columna">
-        <h2 className="titulo">Escudo<span className="punto">.</span></h2>
+        <h2 className="titulo">Tipo de entidad<span className="punto">.</span></h2>
+        <p className="parrafo">
+          {esDeportista(club.tipo)
+            ? "Es un deportista independiente. Para publicarle un proyecto tiene que tener la identidad verificada y el aval de una federación, asociación, club o escuela que lo conozca."
+            : "Es un club. Si en realidad es una persona o una pareja que compite por su cuenta, cambialo acá."}
+        </p>
+        <Formulario accion={adminEditarDeportista} enviar="Guardar" secundario>
+          <input type="hidden" name="club" value={club.id} />
+          <div className="dos">
+            <label className="campo">
+              Qué es
+              <select name="tipo" defaultValue={club.tipo}>
+                {Object.entries(TIPOS_ENTIDAD).map(([valor, nombre]) => <option key={valor} value={valor}>{nombre}</option>)}
+              </select>
+            </label>
+            <label className="campo">Disciplina<input type="text" name="disciplina" maxLength={60} defaultValue={club.disciplina} placeholder="Ciclismo de montaña" /></label>
+          </div>
+          <div className="dos">
+            <label className="campo">
+              Quién lo avala
+              <input type="text" name="aval_entidad" maxLength={100} defaultValue={club.avalEntidad} placeholder="Federación Jujeña de..." />
+              <span className="ayuda">Se muestra en su página y en sus proyectos.</span>
+            </label>
+            <label className="campo">
+              Contacto del aval (no se publica)
+              <input type="text" name="aval_contacto" maxLength={120} defaultValue={club.avalContacto} placeholder="Nombre, cargo y teléfono" />
+            </label>
+          </div>
+          <label className="casilla">
+            <input type="checkbox" name="identidad" defaultChecked={club.identidadVerificada} /> Vi el DNI de cada integrante y coincide con el titular de la cuenta
+          </label>
+          <label className="casilla"><input type="checkbox" name="menor" defaultChecked={club.menor} /> Hay un menor de edad</label>
+          <label className="campo">
+            Tutor a cargo (si hay un menor)
+            <input type="text" name="tutor" maxLength={120} defaultValue={club.tutor} placeholder="Nombre, apellido y DNI" />
+            <span className="ayuda">La cuenta donde entra la plata tiene que estar a nombre del tutor. No se publica.</span>
+          </label>
+        </Formulario>
+      </section>
+
+      <section className="columna">
+        <h2 className="titulo">{esDeportista(club.tipo) ? "Foto o escudo" : "Escudo"}<span className="punto">.</span></h2>
         <Formulario accion={adminCambiarEscudo} enviar={club.escudoId ? "Cambiar escudo" : "Subir escudo"}>
           <input type="hidden" name="club" value={club.id} />
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>

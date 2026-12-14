@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { aportesDeEtapa } from "@/lib/datos";
-import { COMISION } from "@/lib/config";
+import { aportesDeProyectoActivo } from "@/lib/datos";
+import { COMISION, comisionDe } from "@/lib/config";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, Porcentaje } from "@/components/avance";
 import { Actualizar } from "@/components/panel";
@@ -23,7 +23,7 @@ export default async function Resumen() {
       </>
     );
   }
-  const pendientes = await aportesDeEtapa(p.etapaId, "pendiente");
+  const pendientes = await aportesDeProyectoActivo(p, "pendiente");
   const aportado = p.recaudado; // incluye el sobrante de la etapa anterior, si hubo
 
   return (
@@ -50,7 +50,7 @@ export default async function Resumen() {
         <div className="fila"><span className="gris">Recaudado confirmado</span><b>{pesos(aportado)}</b></div>
         <div className="fila"><span className="gris">Meta de la etapa</span><b>{pesos(p.meta)}</b></div>
         <div className="fila"><span className="gris">Aportes</span><b>{p.aportes}</b></div>
-        <div className="fila"><span className="gris">Comisión de Club + ({Math.round(COMISION * 100)}%)</span><b>{pesos(Math.round(aportado * COMISION))}</b></div>
+        <div className="fila"><span className="gris">Comisión de Club + ({Math.round(COMISION * 100)}%)</span><b>{pesos(comisionDe(aportado, p.arrastre))}</b></div>
       </div>
       {pendientes.length > 0 && (
         <Link href="/panel/aportes" className="nota" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>

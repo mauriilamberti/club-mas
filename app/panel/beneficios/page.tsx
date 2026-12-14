@@ -15,14 +15,14 @@ export default async function BeneficiosClub() {
         <p className="parrafo">
           Quienes aportaron a cualquier proyecto son parte de <Link href="/socios" className="enlace">Club + Socios</Link> y
           muestran su credencial desde el celular. Acá cargás lo que el club les quiere dar: una entrada, un descuento
-          en la cantina, un mes de cuota. No tiene costo y lo podés pausar cuando quieras.
+          en la cantina, un mes de cuota. No tiene costo. Club + lo revisa antes de publicarlo y después lo podés pausar cuando quieras.
         </p>
         {lista.length === 0 && <p className="parrafo">Todavía no cargaron ninguno.</p>}
         <ListaBeneficios lista={lista} />
       </section>
       <section className="columna">
         <h2 className="titulo">Sumar un beneficio<span className="punto">.</span></h2>
-        <Formulario accion={accionBeneficioClub} enviar="Publicar beneficio">
+        <Formulario accion={accionBeneficioClub} enviar="Enviar a Club +">
           <CamposBeneficio />
         </Formulario>
       </section>

@@ -69,10 +69,30 @@ export async function socioActual(): Promise<Socio | null> {
   if (!id || !vence || !firma) return null;
   if (!firmaValida(`sesion-socio:${id}.${vence}`, firma)) return null;
   if (Number(vence) < Date.now() / 1000) return null;
+  return socioPorId(Number(id));
+}
 
+/** Código corto que cambia todos los días: el comercio lo usa para comprobar que la credencial es real. */
+export function codigoCredencial(socioId: number) {
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Jujuy" });
+  return firmar(`credencial:${socioId}:${hoy}`).slice(0, 6).toUpperCase();
+}
+
+/** Lo que ve el comercio al verificar: nombre de pila con inicial y nivel. Null si el código no es el de hoy. */
+export async function verificarCredencial(numero: string, codigo: string) {
+  const id = Number(numero.replace(/\D/g, ""));
+  if (!id || codigo.trim().toUpperCase() !== codigoCredencial(id)) return null;
+  const socio = await socioPorId(id);
+  if (!socio) return null;
+  const [nombre, ...resto] = socio.nombre.split(" ");
+  const apellido = resto.at(-1);
+  return { id: socio.id, nombre: `${nombre}${apellido ? ` ${apellido[0]}.` : ""}`, nivel: socio.nivel };
+}
+
+async function socioPorId(id: number): Promise<Socio | null> {
   const base = await sqlUno<{ id: number; email: string; creado_el: Date }>(
     "select id, email, creado_el from socios where id = $1",
-    [Number(id)],
+    [id],
   );
   if (!base) return null;
   const proyectos = await sql<{ titulo: string; slug: string; club: string }>(
@@ -114,17 +134,18 @@ export interface Beneficio {
   vence: Date | null;
   activo: boolean;
   vencido: boolean;
+  estado: "pendiente" | "aprobado" | "rechazado";
 }
 
 const SELECT_BENEFICIO = `
   select b.id, b.club_id as "clubId", b.ofrece, b.titulo, b.detalle, b.nivel_minimo as "nivelMinimo",
-    b.vence, b.activo, (b.vence is not null and b.vence < current_date) as vencido
+    b.vence, b.activo, b.estado, (b.vence is not null and b.vence < current_date) as vencido
   from beneficios b`;
 
-/** Los que ve la gente: activos y sin vencer. */
+/** Los que ve la gente: aprobados por Club +, activos y sin vencer. */
 export async function beneficiosVigentes() {
   return sql<Beneficio>(
-    `${SELECT_BENEFICIO} where b.activo and (b.vence is null or b.vence >= current_date) order by b.nivel_minimo, b.id desc`,
+    `${SELECT_BENEFICIO} where b.activo and b.estado = 'aprobado' and (b.vence is null or b.vence >= current_date) order by b.nivel_minimo, b.id desc`,
   );
 }
 
@@ -143,12 +164,23 @@ export async function crearBeneficio(d: {
   nivelMinimo: number;
   vence: string | null;
   miembroId: number;
+  /** Los que carga un club esperan la aprobación de Club +. */
+  pendiente?: boolean;
 }) {
   await sql(
-    `insert into beneficios (club_id, ofrece, titulo, detalle, nivel_minimo, vence, creado_por)
-     values ($1, $2, $3, $4, $5, $6::date, $7)`,
-    [d.clubId, d.ofrece, d.titulo, d.detalle, d.nivelMinimo, d.vence, d.miembroId],
+    `insert into beneficios (club_id, ofrece, titulo, detalle, nivel_minimo, vence, creado_por, estado)
+     values ($1, $2, $3, $4, $5, $6::date, $7, $8)`,
+    [d.clubId, d.ofrece, d.titulo, d.detalle, d.nivelMinimo, d.vence, d.miembroId, d.pendiente ? "pendiente" : "aprobado"],
   );
+}
+
+/** Club + aprueba o rechaza un beneficio que cargó un club. Devuelve el beneficio para avisar. */
+export async function resolverBeneficio(id: number, aprobar: boolean) {
+  const f = await sql<{ clubId: number | null; titulo: string }>(
+    `update beneficios set estado = $2 where id = $1 and estado = 'pendiente' returning club_id as "clubId", titulo`,
+    [id, aprobar ? "aprobado" : "rechazado"],
+  );
+  return f[0] ?? null;
 }
 
 /** Pausa o reactiva. Con clubId solo toca beneficios de ese club. */

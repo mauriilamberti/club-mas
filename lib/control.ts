@@ -1,7 +1,7 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
-import { metaDesdePresupuesto, urlBase } from "./config";
+import { COMISION, MINIMO_PARA_EXTENDER, metaDesdePresupuesto, urlBase } from "./config";
 
 /**
  * Acciones de control del equipo de Club +: lo que corrige o deshace algo que ya pasó.
@@ -132,7 +132,9 @@ export async function cambiarEstadoProyecto(id: number, a: "pausado" | "publicad
 export async function extenderPlazo(proyectoId: number, dias: number) {
   const f = await sqlUno<{ fecha: string }>(
     `update etapas set fecha_limite = greatest(fecha_limite, current_date) + $2::int, extendida = true
-     where proyecto_id = $1 and estado = 'en_curso' and not extendida returning fecha_limite::text as fecha`,
+     where proyecto_id = $1 and estado = 'en_curso' and not extendida
+       and arrastre + coalesce((select sum(monto) from aportes where etapa_id = etapas.id and estado = 'confirmado'), 0) >= meta * ${MINIMO_PARA_EXTENDER}
+     returning fecha_limite::text as fecha`,
     [proyectoId, dias],
   );
   return f?.fecha ?? null;
@@ -175,6 +177,51 @@ export async function editarClubAdmin(
     "update clubes set nombre = $2, liga_id = $3, barrio = $4, ciudad = $5, alias = $6, titular = $7, cuit = $8 where id = $1",
     [id, d.nombre, d.ligaId, d.barrio, d.ciudad, d.alias, d.titular, d.cuit],
   );
+}
+
+/** Datos propios de un deportista independiente: disciplina, aval, identidad y tutor. */
+export async function editarDeportista(
+  id: number,
+  d: { tipo: string; disciplina: string; avalEntidad: string; avalContacto: string; identidadVerificada: boolean; menor: boolean; tutor: string },
+) {
+  await sql(
+    `update clubes set tipo = $2, disciplina = $3, aval_entidad = $4, aval_contacto = $5,
+       identidad_verificada = $6, menor = $7, tutor = $8 where id = $1`,
+    [id, d.tipo, d.disciplina, d.avalEntidad, d.avalContacto, d.identidadVerificada, d.menor, d.tutor],
+  );
+}
+
+/**
+ * El torneo no se hizo o el deportista no viajó: la plata pasa a su próxima competencia.
+ * Queda a la vista en la página del proyecto y se avisa a quienes aportaron.
+ */
+export async function cambiarCompetencia(
+  proyectoId: number,
+  d: { competencia: string; fecha: string | null; lugar: string; nota: string },
+) {
+  const p = await sqlUno<{ titulo: string; slug: string; anterior: string; club: string }>(
+    `with antes as (select competencia from proyectos where id = $1)
+     update proyectos p set competencia = $2, competencia_fecha = $3::date, competencia_lugar = $4, competencia_nota = $5
+     from clubes c, antes
+     where p.id = $1 and c.id = p.club_id
+     returning p.titulo, p.slug, antes.competencia as anterior, c.nombre as club`,
+    [proyectoId, d.competencia, d.fecha, d.lugar, d.nota],
+  );
+  if (!p) return null;
+  const aportantes = await sql<{ email: string }>(
+    `select distinct a.email from aportes a join etapas e on e.id = a.etapa_id
+     where e.proyecto_id = $1 and a.estado = 'confirmado' and a.email <> ''`,
+    [proyectoId],
+  );
+  for (const a of aportantes)
+    await enviarCorreo(
+      a.email,
+      `Cambio en "${p.titulo}": la plata pasa a otra competencia`,
+      `${p.club} no va a competir en ${p.anterior || "la competencia prevista"}. ${d.nota}\n\n` +
+        `Lo que se juntó se usa para su próxima competencia: ${d.competencia}${d.lugar ? `, en ${d.lugar}` : ""}. ` +
+        `Se rinde igual, con resumen de los gastos y fotos.\n\nVer el proyecto: ${urlBase()}/proyectos/${p.slug}`,
+    );
+  return p;
 }
 
 export async function suspenderClub(id: number, suspendido: boolean) {
@@ -226,3 +273,116 @@ export async function cambiarClave(miembroId: number, claveHash: string) {
   await sql("update miembros set clave_hash = $2 where id = $1", [miembroId, claveHash]);
 }
 
+
+// ───────────────────────── Comisiones ─────────────────────────
+
+export interface CuentaComision {
+  clubId: number;
+  club: string;
+  /** Comisión de etapas con rendición aprobada: ya se puede facturar. */
+  devengada: number;
+  /** Comisión estimada de etapas que todavía no se rindieron. */
+  enCurso: number;
+  facturado: number;
+  cobrado: number;
+}
+
+/** Cuenta de comisiones por club: lo que corresponde, lo facturado y lo cobrado. */
+export async function cuentasComision() {
+  return sql<CuentaComision>(
+    `select c.id as "clubId", c.nombre as club,
+       coalesce((select round(sum(a.monto) * ${COMISION}) from aportes a join etapas e on e.id = a.etapa_id
+          join proyectos p on p.id = e.proyecto_id
+          where p.club_id = c.id and a.estado = 'confirmado' and e.estado = 'rendida'), 0)::int as devengada,
+       coalesce((select round(sum(a.monto) * ${COMISION}) from aportes a join etapas e on e.id = a.etapa_id
+          join proyectos p on p.id = e.proyecto_id
+          where p.club_id = c.id and a.estado = 'confirmado' and e.estado <> 'rendida'), 0)::int as "enCurso",
+       coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'factura'), 0)::int as facturado,
+       coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'cobro'), 0)::int as cobrado
+     from clubes c order by c.nombre`,
+  );
+}
+
+export async function movimientosComision(limite = 50) {
+  return sql<{ id: number; club: string; tipo: "factura" | "cobro"; monto: number; nota: string; fecha: string; quien: string | null }>(
+    `select m.id, c.nombre as club, m.tipo, m.monto, m.nota, m.fecha::text as fecha, mi.nombre as quien
+     from movimientos_comision m join clubes c on c.id = m.club_id left join miembros mi on mi.id = m.creado_por
+     order by m.fecha desc, m.id desc limit $1`,
+    [limite],
+  );
+}
+
+export async function registrarMovimientoComision(d: {
+  clubId: number;
+  tipo: "factura" | "cobro";
+  monto: number;
+  nota: string;
+  fecha: string;
+  miembroId: number;
+}) {
+  await sql(
+    "insert into movimientos_comision (club_id, tipo, monto, nota, fecha, creado_por) values ($1, $2, $3, $4, $5::date, $6)",
+    [d.clubId, d.tipo, d.monto, d.nota, d.fecha, d.miembroId],
+  );
+}
+
+export async function borrarMovimientoComision(id: number) {
+  const f = await sql<{ club: string; tipo: string; monto: number }>(
+    `delete from movimientos_comision m using clubes c where m.id = $1 and c.id = m.club_id returning c.nombre as club, m.tipo, m.monto`,
+    [id],
+  );
+  return f[0] ?? null;
+}
+
+// ───────────────────────── Datos personales ─────────────────────────
+
+export interface DatosDePersona {
+  aportes: number;
+  confirmados: number;
+  total: number;
+  nombres: string[];
+  socio: number | null;
+  correos: number;
+  baja: boolean;
+}
+
+/** Todo lo que el sitio guarda de una persona, buscando por su correo. */
+export async function datosDePersona(email: string): Promise<DatosDePersona> {
+  const e = email.trim().toLowerCase();
+  const a = await sqlUno<{ aportes: number; confirmados: number; total: number; nombres: string[] | null }>(
+    `select count(*)::int as aportes, (count(*) filter (where estado = 'confirmado'))::int as confirmados,
+       coalesce(sum(monto) filter (where estado = 'confirmado'), 0)::int as total,
+       array_agg(distinct trim(nombre || ' ' || apellido)) as nombres
+     from aportes where lower(email) = $1`,
+    [e],
+  );
+  const socio = await sqlUno<{ id: number }>("select id from socios where email = $1", [e]);
+  const correos = await sqlUno<{ n: number }>("select count(*)::int as n from correos where lower(para) = $1", [e]);
+  const baja = await sqlUno("select 1 as si from bajas_correo where email = $1", [e]);
+  return {
+    aportes: a?.aportes ?? 0,
+    confirmados: a?.confirmados ?? 0,
+    total: a?.total ?? 0,
+    nombres: a?.nombres ?? [],
+    socio: socio?.id ?? null,
+    correos: correos?.n ?? 0,
+    baja: Boolean(baja),
+  };
+}
+
+/**
+ * Borra los datos personales de una persona. Los aportes quedan, porque son parte de las cuentas
+ * del proyecto, pero sin nombre, DNI ni correo. No se puede deshacer.
+ */
+export async function borrarDatosDePersona(email: string) {
+  const e = email.trim().toLowerCase();
+  const aportes = await sql(
+    `update aportes set nombre = 'Aporte', apellido = 'anónimo', dni = '', email = '', anonimo = true
+     where lower(email) = $1 returning id`,
+    [e],
+  );
+  await sql("delete from socios where email = $1", [e]);
+  await sql("delete from correos where lower(para) = $1", [e]);
+  await sql("delete from aportes where estado = 'iniciado' and email = '' and nombre = 'Aporte' and apellido = 'anónimo'");
+  return aportes.length;
+}

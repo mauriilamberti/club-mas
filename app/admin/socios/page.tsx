@@ -27,10 +27,10 @@ export default async function AdminSocios() {
       <section className="columna">
         <h2 className="titulo">Beneficios<span className="punto">.</span></h2>
         <p className="parrafo">
-          Los cargan los clubes desde su panel o vos acá, en nombre de un club o de un comercio. Podés pausar cualquiera.
+          Los que carga un club desde su panel esperan tu aprobación antes de publicarse. Los que cargás vos acá, en nombre de un club o de un comercio, salen directo. Podés pausar cualquiera.
         </p>
         {lista.length === 0 && <p className="parrafo">Todavía no hay ninguno.</p>}
-        <ListaBeneficios lista={lista} />
+        <ListaBeneficios lista={lista} admin />
       </section>
 
       <section className="columna">

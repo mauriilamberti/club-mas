@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { TIPOS_ENTIDAD } from "@/lib/config";
 import { accionCrearClub, accionCrearLiga, accionInvitar } from "@/app/acciones";
-import { adminActivarUsuario } from "@/app/acciones-control";
+import { adminActivarUsuario, adminReenviarInvitacion } from "@/app/acciones-control";
 import { clubesAdmin, ligas, usuariosDeClubes } from "@/lib/datos";
 import { enlaceActivacion } from "@/lib/invitaciones";
 import { Copiar, Formulario } from "@/components/formularios";
@@ -10,6 +11,7 @@ const AVISOS: Record<string, string> = {
   liga: "Listo: la liga quedó creada.",
   club: "Listo: la entidad quedó creada. Ahora podés invitar a sus usuarios.",
   usuario: "Listo: el usuario quedó invitado. Le mandamos un correo con el enlace para elegir su clave.",
+  reenviada: "Listo: le reenviamos la invitación por correo.",
 };
 
 export default async function Clubes({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
@@ -54,7 +56,13 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
                       ) : u.activo ? (
                         <span className="gris">Activo</span>
                       ) : (
-                        <Copiar texto={enlaceActivacion(u.id)} etiqueta="Copiar enlace de invitación" clase="boton-texto" />
+                        <>
+                          <Copiar texto={enlaceActivacion(u.id)} etiqueta="Copiar enlace de invitación" clase="boton-texto" />
+                          <form action={adminReenviarInvitacion}>
+                            <input type="hidden" name="id" value={u.id} />
+                            <button className="boton-texto">Reenviar por correo</button>
+                          </form>
+                        </>
                       )}
                       <form action={adminActivarUsuario}>
                         <input type="hidden" name="id" value={u.id} />
@@ -92,7 +100,23 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
       <section className="columna">
         <h2 className="titulo">Sumar una entidad<span className="punto">.</span></h2>
         <Formulario accion={accionCrearClub} enviar="Crear entidad">
-          <label className="campo">Nombre<input type="text" name="nombre" required maxLength={80} placeholder="Club Atlético..." /></label>
+          <div className="dos">
+            <label className="campo">
+              Qué es
+              <select name="tipo" defaultValue="club">
+                {Object.entries(TIPOS_ENTIDAD).map(([valor, nombre]) => <option key={valor} value={valor}>{nombre}</option>)}
+              </select>
+            </label>
+            <label className="campo">
+              Disciplina (deportistas)
+              <input type="text" name="disciplina" maxLength={60} placeholder="Ciclismo de montaña, pádel, atletismo" />
+            </label>
+          </div>
+          <label className="campo">
+            Nombre
+            <input type="text" name="nombre" required maxLength={80} placeholder="Club Atlético... o nombre y apellido" />
+            <span className="ayuda">Para una pareja, los dos nombres: Ana Pérez y Luz Gómez.</span>
+          </label>
           <label className="campo">
             Liga
             <select name="liga" defaultValue="">
@@ -103,7 +127,7 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
           <label className="campo">Barrio<input type="text" name="barrio" maxLength={60} /></label>
           <label className="campo">Ciudad<input type="text" name="ciudad" maxLength={60} placeholder="San Salvador de Jujuy" /></label>
         </Formulario>
-        <p className="chico">El escudo y las fotos los podés subir vos desde Ficha, escudo y fotos, o el club desde su panel. La historia y el alias los carga el club.</p>
+        <p className="chico">Un deportista independiente no necesita liga. Antes de publicarle un proyecto hay que verificar su identidad y cargar quién lo avala, desde su ficha. El escudo y las fotos los podés subir vos desde Ficha, escudo y fotos, o el club desde su panel. La historia y el alias los carga el club.</p>
       </section>
 
       <section className="columna">

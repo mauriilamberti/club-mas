@@ -1,30 +1,36 @@
 import Link from "next/link";
 import { accionAprobarRendicion, accionDevolver, accionDevolverRendicion, accionPublicar, accionReiniciar } from "@/app/acciones";
-import { etapasDeProyecto, etapasPorVencer, proyectosEnRevision, rendicionesEnRevision, resumenPorClub, tablero } from "@/lib/datos";
-import { COMISION, MODO_DEMO } from "@/lib/config";
+import { etapasDeProyecto, etapasPorVencer, proyectosEnRevision, rendicionesAtrasadas, rendicionesEnRevision, resumenPorClub, tablero } from "@/lib/datos";
+import { COMISION, comisionDe, MODO_DEMO } from "@/lib/config";
 import { usaBaseLocal } from "@/lib/db";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { mercadoPagoActivo } from "@/lib/mercadopago";
 import { ESCENAS } from "@/components/escenas";
 import { Actualizar } from "@/components/panel";
 
-export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string }> }) {
-  const [proyectos, rendiciones, clubes, t, porVencer] = await Promise.all([
+export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string; bloqueo?: string }> }) {
+  const [proyectos, rendiciones, clubes, t, porVencer, atrasadas] = await Promise.all([
     proyectosEnRevision(),
     rendicionesEnRevision(),
     resumenPorClub(),
     tablero(),
     etapasPorVencer(),
+    rendicionesAtrasadas(),
   ]);
   const esperan = t.proyectosPorRevisar + t.rendicionesPorRevisar;
   const etapasPorProyecto = await Promise.all(proyectos.map((p) => etapasDeProyecto(p.id)));
   const total = clubes.reduce((a, c) => a + c.recaudado, 0);
-  const { reiniciado, falta } = await searchParams;
+  const { reiniciado, falta, bloqueo } = await searchParams;
 
   return (
     <>
       <Actualizar segundos={15} />
       {reiniciado && <p className="nota fuerte">Listo: los datos de ejemplo volvieron al punto de partida.</p>}
+      {bloqueo && (
+        <p className="error" role="alert">
+          No se publicó. {bloqueo} Completalo en la ficha de la entidad, en Clubes, y volvé a publicar.
+        </p>
+      )}
       {falta && <p className="error" role="alert">Para pedir correcciones escribí qué tiene que corregir el club.</p>}
 
       <section className="columna">
@@ -48,6 +54,24 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </div>
         </div>
       </section>
+
+      {atrasadas.length > 0 && (
+        <section className="columna">
+          <h2 className="titulo">Rendiciones atrasadas<span className="punto">.</span></h2>
+          <p className="parrafo">Pasaron los 30 días para rendir. La página de cada proyecto ya lo muestra.</p>
+          <div style={{ borderTop: "2px solid var(--marino)" }}>
+            {atrasadas.map((e) => (
+              <div key={e.slug + e.numero} className="fila">
+                <span>
+                  <Link href={`/admin/proyectos/${e.id}`} className="fuerte">{e.proyecto}</Link>
+                  <span className="gris"> · {e.club} · etapa {e.numero}</span>
+                </span>
+                <b>{e.dias === 1 ? "1 día de atraso" : `${e.dias} días de atraso`}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="columna">
         <h2 className="titulo">Etapas por vencer<span className="punto">.</span></h2>
@@ -118,7 +142,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
             <p className="subtitulo">Etapa {r.numero} · {r.etapa_titulo}</p>
             <div>
               <div className="fila"><span className="gris">Recaudado (meta {pesos(r.meta)})</span><b>{pesos(r.recaudado)}</b></div>
-              <div className="fila"><span className="gris">Comisión de Club +</span><b>{pesos(Math.round(r.recaudado * COMISION))}</b></div>
+              <div className="fila"><span className="gris">Comisión de Club +</span><b>{pesos(comisionDe(r.recaudado, r.arrastre))}</b></div>
               <div className="fila"><span className="gris">Gastado · {r.proveedor} · {fechaLarga(r.fecha_compra)}</span><b>{pesos(r.monto_gastado)}</b></div>
               <div className="fila"><span className="gris">Sobrante que pasa a la etapa siguiente</span><b>{pesos(r.sobrante)}</b></div>
             </div>
@@ -130,10 +154,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
               {" · "}
               {r.foto_despues_id ? <a className="enlace" href={`/api/archivos/${r.foto_despues_id}`} target="_blank">Foto de después</a> : "Sin foto de después"}
             </p>
-            {r.monto_gastado > Math.round(r.recaudado * (1 - COMISION)) && (
+            {r.monto_gastado > (r.recaudado - comisionDe(r.recaudado, r.arrastre)) && (
               <p className="nota fuerte">
-                Ojo: declara un gasto de {pesos(r.monto_gastado)} y lo disponible era {pesos(Math.round(r.recaudado * (1 - COMISION)))}.
-                La diferencia de {pesos(r.monto_gastado - Math.round(r.recaudado * (1 - COMISION)))} la puso el club.
+                Ojo: declara un gasto de {pesos(r.monto_gastado)} y lo disponible era {pesos((r.recaudado - comisionDe(r.recaudado, r.arrastre)))}.
+                La diferencia de {pesos(r.monto_gastado - (r.recaudado - comisionDe(r.recaudado, r.arrastre)))} la puso el club.
               </p>
             )}
             <form className="acciones" style={{ alignItems: "flex-end" }}>

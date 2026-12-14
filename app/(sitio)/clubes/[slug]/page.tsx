@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { clubPorSlug, fotosDeClub, notasDeClub, proyectosDeClub } from "@/lib/datos";
 import { fechaLarga } from "@/lib/formato";
 import { Escudo, TarjetaProyecto } from "@/components/piezas";
+import { esDeportista, TIPOS_ENTIDAD } from "@/lib/config";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ ver?: string }> };
 
@@ -17,6 +18,8 @@ export default async function PaginaClub({ params, searchParams }: Props) {
   if (!club || club.suspendido) notFound();
   const verClub = (await searchParams).ver === "club";
   const [todos, notas, fotos] = await Promise.all([proyectosDeClub(club.id), notasDeClub(club.id), fotosDeClub(club.id)]);
+  const depo = esDeportista(club.tipo);
+  const pareja = club.tipo === "pareja";
   const proyectos = todos.filter((p) => p.estado === "publicado" || p.estado === "finalizado");
 
   return (
@@ -28,19 +31,27 @@ export default async function PaginaClub({ params, searchParams }: Props) {
           <p className="chico" style={{ marginTop: 4 }}>
             {club.ligaSlug && <Link href={`/ligas/${club.ligaSlug}`}>{club.ligaNombre}</Link>}
             {club.ligaSlug && " · "}
+            {depo && `${TIPOS_ENTIDAD[club.tipo]}${club.disciplina ? ` · ${club.disciplina}` : ""} · `}
             {[club.barrio, club.ciudad].filter(Boolean).join(", ")}
           </p>
+          {depo && (club.avalEntidad || club.identidadVerificada) && (
+            <p className="chico" style={{ marginTop: 4 }}>
+              {club.avalEntidad && <>Con el aval de <b className="fuerte">{club.avalEntidad}</b></>}
+              {club.avalEntidad && club.identidadVerificada && " · "}
+              {club.identidadVerificada && "Identidad verificada por Club +"}
+            </p>
+          )}
         </div>
       </div>
 
-      <nav className="pestanas" aria-label="Secciones del club">
+      <nav className="pestanas" aria-label="Secciones">
         <Link href={`/clubes/${club.slug}`} aria-current={verClub ? undefined : "page"} scroll={false}>Proyecto</Link>
-        <Link href={`/clubes/${club.slug}?ver=club`} aria-current={verClub ? "page" : undefined} scroll={false}>Club</Link>
+        <Link href={`/clubes/${club.slug}?ver=club`} aria-current={verClub ? "page" : undefined} scroll={false}>{depo ? (pareja ? "Quiénes son" : "Quién es") : "Club"}</Link>
       </nav>
 
       {!verClub && (
         <div>
-          {proyectos.length === 0 && <p className="parrafo">Este club todavía no tiene proyectos publicados.</p>}
+          {proyectos.length === 0 && <p className="parrafo">{depo ? "Todavía no tiene proyectos publicados." : "Este club todavía no tiene proyectos publicados."}</p>}
           {proyectos.map((p) => (
             <div key={p.id} style={{ marginBottom: 16 }}>
               <TarjetaProyecto p={p} conClub={false} />
@@ -64,15 +75,15 @@ export default async function PaginaClub({ params, searchParams }: Props) {
             </div>
           )}
           <div>
-            <h2 className="subtitulo">Quiénes somos</h2>
+            <h2 className="subtitulo">{depo && !pareja ? "Quién soy" : "Quiénes somos"}</h2>
             <p className="parrafo">{club.historia}</p>
           </div>
           <div>
-            <h2 className="subtitulo">Quién lo conduce</h2>
+            <h2 className="subtitulo">{depo ? "Quién acompaña" : "Quién lo conduce"}</h2>
             <p className="parrafo">{club.conduccion}</p>
           </div>
           <div>
-            <h2 className="subtitulo">Qué hacemos</h2>
+            <h2 className="subtitulo">{depo ? "Resultados y calendario" : "Qué hacemos"}</h2>
             <p className="parrafo">{club.actividades}</p>
           </div>
           {notas.length > 0 && (

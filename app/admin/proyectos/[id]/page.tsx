@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { adminEditarProyecto, adminEstadoProyecto, adminExtenderPlazo } from "@/app/acciones-control";
+import { adminCambiarCompetencia, adminEditarProyecto, adminEstadoProyecto, adminExtenderPlazo } from "@/app/acciones-control";
 import { esVisible, etapasDeProyecto, proyectoPorId } from "@/lib/datos";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Formulario } from "@/components/formularios";
-import { ESTADOS_PROYECTO } from "@/lib/config";
+import { esDeportista, ESTADOS_PROYECTO } from "@/lib/config";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> };
 
@@ -80,8 +80,9 @@ export default async function ProyectoAdmin({ params, searchParams }: Props) {
             <>
               <p className="parrafo">
                 La etapa {p.etapaNumero} vence el {fechaLarga(p.fechaLimite)} y lleva {p.pct}%. Se puede extender una
-                sola vez, hasta 15 días.
+                sola vez, hasta 15 días, y solo si ya lleva al menos el 70% de la meta.
               </p>
+              {p.pct < 70 && <p className="chico">Todavía no llega al 70%, así que no se puede extender.</p>}
               <Formulario accion={adminExtenderPlazo} enviar="Extender el plazo" secundario>
                 <input type="hidden" name="id" value={p.id} />
                 <input type="hidden" name="titulo" value={p.titulo} />
@@ -89,6 +90,31 @@ export default async function ProyectoAdmin({ params, searchParams }: Props) {
               </Formulario>
             </>
           )}
+        </section>
+      )}
+
+      {esDeportista(p.clubTipo) && p.estado !== "finalizado" && (
+        <section className="columna">
+          <h2 className="titulo">Competencia<span className="punto">.</span></h2>
+          <p className="parrafo">
+            {p.competencia
+              ? `La plata es para ${p.competencia}${p.competenciaLugar ? `, en ${p.competenciaLugar}` : ""}${p.competenciaFecha ? `, el ${fechaLarga(p.competenciaFecha)}` : ""}.`
+              : "Este proyecto no tiene una competencia cargada."}{" "}
+            Si el torneo no se hace o el deportista no viaja, lo recaudado pasa a su próxima competencia: cargala acá.
+            Se publica en la página del proyecto y se avisa por correo a quienes aportaron.
+          </p>
+          <Formulario accion={adminCambiarCompetencia} enviar="Pasar a esta competencia" secundario>
+            <input type="hidden" name="id" value={p.id} />
+            <label className="campo">Próxima competencia<input type="text" name="competencia" maxLength={100} required /></label>
+            <div className="dos">
+              <label className="campo">Fecha<input type="date" name="fecha" required /></label>
+              <label className="campo">Lugar<input type="text" name="lugar" maxLength={80} /></label>
+            </div>
+            <label className="campo">
+              Qué pasó
+              <textarea name="nota" rows={2} maxLength={300} required placeholder="El torneo se suspendió por lluvia y no se reprograma." />
+            </label>
+          </Formulario>
         </section>
       )}
 
