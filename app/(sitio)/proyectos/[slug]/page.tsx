@@ -96,7 +96,7 @@ export default async function PaginaProyecto({ params }: Props) {
               <span>{p.aportes} aportes</span>
             </div>
           </div>
-          {ig && p.abierta && ig.igualado < ig.tope && (
+          {ig && !ig.cerrada && p.abierta && ig.igualado < ig.tope && (
             <div className="iguala">
               <p className="iguala-titulo">Tu aporte vale doble<span className="mas" aria-hidden="true"> +</span></p>
               <p>
@@ -106,7 +106,7 @@ export default async function PaginaProyecto({ params }: Props) {
               <p className="iguala-chico">Lo igualado se suma a la barra cuando la empresa transfiere y el club lo confirma.</p>
             </div>
           )}
-          {ig && (!p.abierta || ig.igualado >= ig.tope) && (
+          {ig && (ig.cerrada || !p.abierta || ig.igualado >= ig.tope) && (
             <p className="nota"><b className="fuerte">{ig.nombre}</b> igualó {pesos(ig.igualado)} de los aportes de la gente.</p>
           )}
           {p.rendicionAtrasada && esPublicoActivo(p.estado) && (

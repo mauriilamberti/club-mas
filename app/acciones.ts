@@ -33,6 +33,8 @@ import {
   crearUsuarioClub,
   definirClave,
   faltaParaPublicar,
+  demasiadosIntentos,
+  demasiadasPropuestas,
 } from "@/lib/datos";
 import { enviarCorreo } from "@/lib/correo";
 import { avisarClub, avisarEquipo } from "@/lib/avisos";
@@ -83,6 +85,8 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
   if (!nombre || !apellido) return { error: "Completá tu nombre y apellido." };
   if (dni.length < 7 || dni.length > 8) return { error: "Revisá el DNI: tiene que tener 7 u 8 números." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadosIntentos(email, dni))
+    return { error: "Hiciste varios intentos seguidos sin terminar el pago. Esperá un rato y probá de nuevo, o escribinos." };
 
   const id = await crearAporte({
     etapaId: proyecto.etapaAportesId,
@@ -499,6 +503,8 @@ export async function enviarPropuesta(_: Estado, f: FormData): Promise<Estado> {
   if (!nombreVisible) return { error: "Escribí el nombre de la empresa." };
   if (!contacto) return { error: "Decinos con quién hablar." };
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadasPropuestas(proyecto.id, email))
+    return { error: "Ya recibimos varias propuestas hoy. Si necesitás mandar otra, escribinos por correo." };
   await crearPropuesta(proyecto.id, {
     tipo,
     monto,

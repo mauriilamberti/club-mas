@@ -333,3 +333,56 @@ export async function borrarMovimientoComision(id: number) {
   );
   return f[0] ?? null;
 }
+
+// ───────────────────────── Datos personales ─────────────────────────
+
+export interface DatosDePersona {
+  aportes: number;
+  confirmados: number;
+  total: number;
+  nombres: string[];
+  socio: number | null;
+  correos: number;
+  baja: boolean;
+}
+
+/** Todo lo que el sitio guarda de una persona, buscando por su correo. */
+export async function datosDePersona(email: string): Promise<DatosDePersona> {
+  const e = email.trim().toLowerCase();
+  const a = await sqlUno<{ aportes: number; confirmados: number; total: number; nombres: string[] | null }>(
+    `select count(*)::int as aportes, (count(*) filter (where estado = 'confirmado'))::int as confirmados,
+       coalesce(sum(monto) filter (where estado = 'confirmado'), 0)::int as total,
+       array_agg(distinct trim(nombre || ' ' || apellido)) as nombres
+     from aportes where lower(email) = $1`,
+    [e],
+  );
+  const socio = await sqlUno<{ id: number }>("select id from socios where email = $1", [e]);
+  const correos = await sqlUno<{ n: number }>("select count(*)::int as n from correos where lower(para) = $1", [e]);
+  const baja = await sqlUno("select 1 as si from bajas_correo where email = $1", [e]);
+  return {
+    aportes: a?.aportes ?? 0,
+    confirmados: a?.confirmados ?? 0,
+    total: a?.total ?? 0,
+    nombres: a?.nombres ?? [],
+    socio: socio?.id ?? null,
+    correos: correos?.n ?? 0,
+    baja: Boolean(baja),
+  };
+}
+
+/**
+ * Borra los datos personales de una persona. Los aportes quedan, porque son parte de las cuentas
+ * del proyecto, pero sin nombre, DNI ni correo. No se puede deshacer.
+ */
+export async function borrarDatosDePersona(email: string) {
+  const e = email.trim().toLowerCase();
+  const aportes = await sql(
+    `update aportes set nombre = 'Aporte', apellido = 'anónimo', dni = '', email = '', anonimo = true
+     where lower(email) = $1 returning id`,
+    [e],
+  );
+  await sql("delete from socios where email = $1", [e]);
+  await sql("delete from correos where lower(para) = $1", [e]);
+  await sql("delete from aportes where estado = 'iniciado' and email = '' and nombre = 'Aporte' and apellido = 'anónimo'");
+  return aportes.length;
+}

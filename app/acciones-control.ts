@@ -2,9 +2,11 @@
 
 import { redirect } from "next/navigation";
 import type { Estado } from "@/app/acciones";
-import { aportePorId, clubPorId, confirmarAporte, rechazarAporte } from "@/lib/datos";
+import { aportePorId, clubPorId, confirmarAporte, rechazarAporte, registrarPagoEmpresa } from "@/lib/datos";
+import { sqlUno } from "@/lib/db";
 import {
   activarUsuario,
+  borrarDatosDePersona,
   borrarMovimientoComision,
   cambiarCompetencia,
   editarDeportista,
@@ -246,4 +248,45 @@ export async function adminCambiarCompetencia(_: Estado, f: FormData): Promise<E
   if (!p) return { error: "No encontramos el proyecto." };
   await registrar(m, "Pasó un proyecto a otra competencia", `${p.titulo}: de ${p.anterior || "sin cargar"} a ${competencia}. ${nota}`);
   redirect(`/admin/proyectos/${id}?ok=1`);
+}
+
+// ───────────────────────── Empresas, invitaciones y datos personales ─────────────────────────
+
+export async function adminPagoEmpresa(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const monto = entero(texto(f, "monto"));
+  if (monto <= 0) return { error: "Completá cuánto transfirió la empresa." };
+  const error = await registrarPagoEmpresa(Number(texto(f, "id")), monto, m.id);
+  if (error) return { error };
+  await registrar(m, "Registró el pago de una empresa", `${texto(f, "nombre")}: ${pesos(monto)}`);
+  redirect("/admin/empresas?ok=pago");
+}
+
+export async function adminReenviarInvitacion(f: FormData) {
+  const m = await exigirAdmin();
+  const u = await sqlUno<{ id: number; nombre: string; email: string }>(
+    "select id, nombre, email from miembros where id = $1 and clave_hash is null and activo",
+    [Number(texto(f, "id"))],
+  );
+  if (u) {
+    await enviarCorreo(
+      u.email,
+      "Tu invitación al panel de Club +",
+      `Hola ${u.nombre}:\n\nTe reenviamos la invitación. Para entrar al panel primero elegí tu clave en este enlace, que vale 7 días:\n\n${enlaceActivacion(u.id)}`,
+      { siempre: true },
+    );
+    await registrar(m, "Reenvió una invitación", `${u.nombre}, ${u.email}`);
+  }
+  redirect(`/admin/clubes?ok=reenviada`);
+}
+
+export async function adminBorrarDatos(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const email = texto(f, "email").toLowerCase();
+  if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (f.get("entiendo") !== "on") return { error: "Marcá la casilla: el borrado no se puede deshacer." };
+  const n = await borrarDatosDePersona(email);
+  // En el historial no queda el correo: solo que se hizo y cuántos aportes tocó.
+  await registrar(m, "Borró los datos personales de una persona", `${n} aporte${n === 1 ? "" : "s"} quedaron sin nombre, DNI ni correo`);
+  redirect(`/admin/datos?borrado=${n}`);
 }

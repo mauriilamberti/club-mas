@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { TIPOS_ENTIDAD } from "@/lib/config";
 import { accionCrearClub, accionCrearLiga, accionInvitar } from "@/app/acciones";
-import { adminActivarUsuario } from "@/app/acciones-control";
+import { adminActivarUsuario, adminReenviarInvitacion } from "@/app/acciones-control";
 import { clubesAdmin, ligas, usuariosDeClubes } from "@/lib/datos";
 import { enlaceActivacion } from "@/lib/invitaciones";
 import { Copiar, Formulario } from "@/components/formularios";
@@ -11,6 +11,7 @@ const AVISOS: Record<string, string> = {
   liga: "Listo: la liga quedó creada.",
   club: "Listo: la entidad quedó creada. Ahora podés invitar a sus usuarios.",
   usuario: "Listo: el usuario quedó invitado. Le mandamos un correo con el enlace para elegir su clave.",
+  reenviada: "Listo: le reenviamos la invitación por correo.",
 };
 
 export default async function Clubes({ searchParams }: { searchParams: Promise<{ ok?: string }> }) {
@@ -55,7 +56,13 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
                       ) : u.activo ? (
                         <span className="gris">Activo</span>
                       ) : (
-                        <Copiar texto={enlaceActivacion(u.id)} etiqueta="Copiar enlace de invitación" clase="boton-texto" />
+                        <>
+                          <Copiar texto={enlaceActivacion(u.id)} etiqueta="Copiar enlace de invitación" clase="boton-texto" />
+                          <form action={adminReenviarInvitacion}>
+                            <input type="hidden" name="id" value={u.id} />
+                            <button className="boton-texto">Reenviar por correo</button>
+                          </form>
+                        </>
                       )}
                       <form action={adminActivarUsuario}>
                         <input type="hidden" name="id" value={u.id} />
