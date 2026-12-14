@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { accionCrearClub, accionCrearLiga, accionInvitar } from "@/app/acciones";
+import { adminActivarUsuario } from "@/app/acciones-control";
 import { clubesAdmin, ligas, usuariosDeClubes } from "@/lib/datos";
 import { enlaceActivacion } from "@/lib/invitaciones";
 import { Copiar, Formulario } from "@/components/formularios";
@@ -29,9 +30,9 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
                 <Escudo id={c.escudoId} nombre={c.nombre} />
                 <div style={{ flex: 1 }}>
                   <p className="subtitulo"><Link href={`/clubes/${c.slug}`}>{c.nombre}</Link></p>
-                  <p className="chico">{[c.liga ?? "Sin liga", c.ciudad].filter(Boolean).join(" · ")}</p>
+                  <p className="chico">{c.suspendido ? <b className="azul">Suspendida · </b> : null}{[c.liga ?? "Sin liga", c.ciudad].filter(Boolean).join(" · ")}</p>
                 </div>
-                <Link href={`/admin/clubes/${c.id}`} className="boton secundario chico-b">Escudo y fotos</Link>
+                <Link href={`/admin/clubes/${c.id}`} className="boton secundario chico-b">Ficha, escudo y fotos</Link>
               </div>
               <div>
                 <div className="fila"><span className="gris">Proyectos</span><b>{c.proyectos}</b></div>
@@ -47,11 +48,20 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
                 {suyos.map((u) => (
                   <div key={u.id} className="fila">
                     <span>{u.nombre} <span className="gris">· {u.email}</span></span>
-                    {u.activo ? (
-                      <span className="gris">Activo</span>
-                    ) : (
-                      <Copiar texto={enlaceActivacion(u.id)} etiqueta="Copiar enlace de invitación" clase="boton-texto" />
-                    )}
+                    <span style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                      {u.quitado ? (
+                        <span className="gris">Sin acceso</span>
+                      ) : u.activo ? (
+                        <span className="gris">Activo</span>
+                      ) : (
+                        <Copiar texto={enlaceActivacion(u.id)} etiqueta="Copiar enlace de invitación" clase="boton-texto" />
+                      )}
+                      <form action={adminActivarUsuario}>
+                        <input type="hidden" name="id" value={u.id} />
+                        <input type="hidden" name="activo" value={u.quitado ? "1" : "0"} />
+                        <button className="boton-texto">{u.quitado ? "Devolver acceso" : "Quitar acceso"}</button>
+                      </form>
+                    </span>
                   </div>
                 ))}
               </div>
@@ -93,7 +103,7 @@ export default async function Clubes({ searchParams }: { searchParams: Promise<{
           <label className="campo">Barrio<input type="text" name="barrio" maxLength={60} /></label>
           <label className="campo">Ciudad<input type="text" name="ciudad" maxLength={60} placeholder="San Salvador de Jujuy" /></label>
         </Formulario>
-        <p className="chico">El escudo y las fotos los podés subir vos desde Escudo y fotos, o el club desde su panel. La historia y el alias los carga el club.</p>
+        <p className="chico">El escudo y las fotos los podés subir vos desde Ficha, escudo y fotos, o el club desde su panel. La historia y el alias los carga el club.</p>
       </section>
 
       <section className="columna">

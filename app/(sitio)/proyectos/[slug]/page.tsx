@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { empresasDeProyecto, etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
+import { empresasDeProyecto, esVisible, etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
@@ -15,7 +15,7 @@ type Props = { params: Promise<{ slug: string }> };
 async function cargar(slug: string) {
   const p = await proyectoPorSlug(slug);
   // Los proyectos en revisión o borrador no son públicos.
-  return p && (p.estado === "publicado" || p.estado === "finalizado") ? p : null;
+  return p && esVisible(p.estado) && !p.clubSuspendido ? p : null;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -181,7 +181,10 @@ export default async function PaginaProyecto({ params }: Props) {
   );
 }
 
-function mensajeCerrado(p: { estado: string; completa: boolean; vencida: boolean }) {
+function mensajeCerrado(p: { estado: string; completa: boolean; vencida: boolean; observaciones: string }) {
+  if (p.estado === "pausado") return `Este proyecto está en pausa y por ahora no recibe aportes.${p.observaciones ? ` ${p.observaciones}` : ""}`;
+  if (p.estado === "cancelado")
+    return `Este proyecto fue cancelado y ya no recibe aportes.${p.observaciones ? ` ${p.observaciones}` : ""} Lo que se juntó hasta acá se rinde igual, con resumen de la compra y fotos.`;
   if (p.estado === "finalizado") return "Este proyecto terminó. Podés ver la rendición de cada etapa más abajo.";
   if (p.completa) return "La etapa está completa. El club está comprando y preparando la rendición; cuando Club + la apruebe se abre la etapa siguiente.";
   if (p.vencida) return "El plazo de esta etapa terminó. El club compra lo que alcance con lo recaudado y lo rinde igual.";

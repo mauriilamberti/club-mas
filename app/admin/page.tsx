@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { accionAprobarRendicion, accionDevolver, accionPublicar, accionReiniciar } from "@/app/acciones";
+import { accionAprobarRendicion, accionDevolver, accionDevolverRendicion, accionPublicar, accionReiniciar } from "@/app/acciones";
 import { etapasDeProyecto, etapasPorVencer, proyectosEnRevision, rendicionesEnRevision, resumenPorClub, tablero } from "@/lib/datos";
 import { COMISION, MODO_DEMO } from "@/lib/config";
 import { usaBaseLocal } from "@/lib/db";
@@ -8,7 +8,7 @@ import { mercadoPagoActivo } from "@/lib/mercadopago";
 import { ESCENAS } from "@/components/escenas";
 import { Actualizar } from "@/components/panel";
 
-export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string }> }) {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string }> }) {
   const [proyectos, rendiciones, clubes, t, porVencer] = await Promise.all([
     proyectosEnRevision(),
     rendicionesEnRevision(),
@@ -19,12 +19,13 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const esperan = t.proyectosPorRevisar + t.rendicionesPorRevisar;
   const etapasPorProyecto = await Promise.all(proyectos.map((p) => etapasDeProyecto(p.id)));
   const total = clubes.reduce((a, c) => a + c.recaudado, 0);
-  const reiniciado = (await searchParams).reiniciado;
+  const { reiniciado, falta } = await searchParams;
 
   return (
     <>
       <Actualizar segundos={15} />
       {reiniciado && <p className="nota fuerte">Listo: los datos de ejemplo volvieron al punto de partida.</p>}
+      {falta && <p className="error" role="alert">Para pedir correcciones escribí qué tiene que corregir el club.</p>}
 
       <section className="columna">
         <h1 className="titulo">Tablero<span className="punto">.</span></h1>
@@ -87,6 +88,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
             </div>
             <form className="acciones" style={{ alignItems: "flex-end" }}>
               <input type="hidden" name="id" value={p.id} />
+              <input type="hidden" name="titulo" value={p.titulo} />
+              <label className="campo" style={{ flexBasis: "100%" }}>
+                Observaciones para el club, si lo devolvés
+                <textarea name="observaciones" rows={2} maxLength={600} placeholder="Qué tiene que corregir. Le llega por correo y lo ve en su panel." />
+              </label>
               <label className="campo">
                 Dibujo del proyecto
                 <select name="escena" defaultValue="generica">
@@ -124,9 +130,21 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
               {" · "}
               {r.foto_despues_id ? <a className="enlace" href={`/api/archivos/${r.foto_despues_id}`} target="_blank">Foto de después</a> : "Sin foto de después"}
             </p>
-            <form action={accionAprobarRendicion}>
+            {r.monto_gastado > Math.round(r.recaudado * (1 - COMISION)) && (
+              <p className="nota fuerte">
+                Ojo: declara un gasto de {pesos(r.monto_gastado)} y lo disponible era {pesos(Math.round(r.recaudado * (1 - COMISION)))}.
+                La diferencia de {pesos(r.monto_gastado - Math.round(r.recaudado * (1 - COMISION)))} la puso el club.
+              </p>
+            )}
+            <form className="acciones" style={{ alignItems: "flex-end" }}>
               <input type="hidden" name="id" value={r.id} />
-              <button className="boton chico-b">Aprobar rendición</button>
+              <input type="hidden" name="titulo" value={`${r.proyecto_titulo}, etapa ${r.numero}`} />
+              <label className="campo" style={{ flexBasis: "100%" }}>
+                Correcciones que pedís, si la devolvés
+                <textarea name="observaciones" rows={2} maxLength={600} placeholder="Por ejemplo: falta la factura, la foto no corresponde." />
+              </label>
+              <button formAction={accionAprobarRendicion} className="boton chico-b">Aprobar rendición</button>
+              <button formAction={accionDevolverRendicion} className="boton secundario chico-b">Pedir correcciones</button>
             </form>
             <p className="chico">Al aprobar se publica la rendición, se avisa por correo a quienes aportaron y se abre la etapa siguiente.</p>
           </div>

@@ -11,7 +11,7 @@ export default async function Rendir({ searchParams }: { searchParams: Promise<{
   const etapas = await etapasDeProyecto(p.id);
   const etapa = etapas.find((e) => e.id === p.etapaId)!;
   const rendicion = await rendicionDeEtapa(etapa.id);
-  const lista = etapa.estado === "completa" || (etapa.estado === "en_curso" && p.vencida);
+  const lista = etapa.estado === "completa" || (etapa.estado === "en_curso" && (p.vencida || p.estado === "cancelado"));
   const enviada = (await searchParams).enviada;
   const siguiente = etapas.find((e) => e.numero === etapa.numero + 1);
 
@@ -26,7 +26,12 @@ export default async function Rendir({ searchParams }: { searchParams: Promise<{
         {siguiente ? ` no se abre la etapa ${siguiente.numero}.` : " el proyecto no se da por terminado."}
       </p>
 
-      {(enviada || rendicion?.estado === "en_revision") && (
+      {rendicion?.estado === "devuelta" && (
+        <p className="error" role="alert">
+          Club + pidió correcciones: {rendicion.observaciones} Corregí lo que haga falta y volvé a enviarla.
+        </p>
+      )}
+      {rendicion?.estado !== "devuelta" && (enviada || rendicion?.estado === "en_revision") && (
         <p className="nota fuerte">
           Rendición enviada. Club + la está revisando; cuando la apruebe se publica y avisa por correo a quienes
           aportaron. Mientras tanto podés corregirla y volver a enviarla.

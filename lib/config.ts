@@ -56,3 +56,13 @@ export function urlBase() {
 }
 
 export const CORREO_CONTACTO = process.env.CORREO_CONTACTO ?? "[correo de contacto]";
+
+/** Nombre de cada estado de un proyecto, como lo ve el equipo de Club +. */
+export const ESTADOS_PROYECTO: Record<string, string> = {
+  borrador: "Devuelto al club",
+  en_revision: "Por revisar",
+  publicado: "Publicado",
+  pausado: "En pausa",
+  cancelado: "Cancelado",
+  finalizado: "Terminado",
+};

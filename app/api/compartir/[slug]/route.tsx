@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { proyectoPorSlug } from "@/lib/datos";
+import { esVisible, proyectoPorSlug } from "@/lib/datos";
 import { urlBase } from "@/lib/config";
 import { pesos } from "@/lib/formato";
 
@@ -17,7 +17,7 @@ const fuentes = Promise.all([fuente(800), fuente(400)]);
 
 export async function GET(pedido: Request, { params }: { params: Promise<{ slug: string }> }) {
   const p = await proyectoPorSlug((await params).slug);
-  if (!p || (p.estado !== "publicado" && p.estado !== "finalizado")) return new Response("No encontrado", { status: 404 });
+  if (!p || !esVisible(p.estado)) return new Response("No encontrado", { status: 404 });
   const consulta = new URL(pedido.url).searchParams;
   const og = consulta.get("formato") === "og";
   const momento = consulta.get("momento") ?? (p.completa ? "completa" : "curso");

@@ -7,6 +7,10 @@ export async function contextoPanel() {
   const miembro = await exigirClub();
   const proyectos = await proyectosDeClub(miembro.clubId);
   // En el piloto cada club tiene un proyecto a la vez: si hay más de uno publicado, el panel muestra el más antiguo.
-  const activo = [...proyectos].reverse().find((p) => p.estado === "publicado") ?? null;
+  // Uno en pausa, o cancelado con una etapa todavía sin rendir, sigue necesitando al club.
+  const activo =
+    [...proyectos].reverse().find(
+      (p) => p.estado === "publicado" || p.estado === "pausado" || (p.estado === "cancelado" && p.etapaEstado !== "rendida" && p.etapaEstado !== "pendiente"),
+    ) ?? null;
   return { miembro, proyectos, activo };
 }

@@ -3,12 +3,15 @@ import { enviarProyecto } from "@/app/acciones";
 import { Formulario } from "@/components/formularios";
 import { CamposProyecto } from "@/components/panel";
 import { etapaTexto } from "@/components/piezas";
+import { esVisible } from "@/lib/datos";
 import { contextoPanel } from "../comun";
 
 const ESTADOS = {
   borrador: "Devuelto por Club + para corregir",
   en_revision: "En revisión de Club +",
   publicado: "Publicado",
+  pausado: "En pausa por Club +",
+  cancelado: "Cancelado",
   finalizado: "Terminado",
 };
 
@@ -35,8 +38,11 @@ export default async function Proyecto({ searchParams }: { searchParams: Promise
                     {ESTADOS[p.estado]}
                     {p.estado === "publicado" ? ` · ${etapaTexto(p)} · ${p.pct}%` : ""}
                   </span>
+                  {p.observaciones && p.estado !== "publicado" && p.estado !== "finalizado" && (
+                    <span className="chico fuerte" style={{ display: "block" }}>Club + dice: {p.observaciones}</span>
+                  )}
                 </span>
-                {(p.estado === "publicado" || p.estado === "finalizado") && (
+                {esVisible(p.estado) && (
                   <Link href={`/proyectos/${p.slug}`} className="enlace">Ver</Link>
                 )}
               </div>

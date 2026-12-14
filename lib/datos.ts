@@ -13,7 +13,11 @@ export interface Proyecto {
   necesidad: string;
   descripcion: string;
   escena: string;
-  estado: "borrador" | "en_revision" | "publicado" | "finalizado";
+  estado: "borrador" | "en_revision" | "publicado" | "pausado" | "cancelado" | "finalizado";
+  /** Lo que Club + le dijo al club al devolver, pausar o cancelar. */
+  observaciones: string;
+  clubSuspendido: boolean;
+  etapaExtendida: boolean;
   clubId: number;
   clubSlug: string;
   clubNombre: string;
@@ -50,7 +54,7 @@ export interface Etapa {
   estado: Proyecto["etapaEstado"];
   fechaLimite: string | null;
   recaudado: number;
-  rendicion: "en_revision" | "aprobada" | null;
+  rendicion: "en_revision" | "devuelta" | "aprobada" | null;
 }
 
 export interface Aporte {
@@ -64,7 +68,8 @@ export interface Aporte {
   anonimo: boolean;
   aportante: "persona" | "empresa";
   medio: "mercadopago" | "transferencia" | "efectivo";
-  estado: "iniciado" | "pendiente" | "confirmado" | "rechazado";
+  estado: "iniciado" | "pendiente" | "confirmado" | "rechazado" | "anulado";
+  motivo: string;
   comprobanteId: string | null;
   creadoEl: Date;
   cargadoPor: string | null;
@@ -90,6 +95,8 @@ export interface Club {
   cuit: string;
   ligaNombre: string | null;
   ligaSlug: string | null;
+  ligaId: number | null;
+  suspendido: boolean;
 }
 
 export interface Rendicion {
@@ -104,7 +111,8 @@ export interface Rendicion {
   fotoDespuesId: string | null;
   recaudado: number;
   sobrante: number;
-  estado: "en_revision" | "aprobada";
+  estado: "en_revision" | "devuelta" | "aprobada";
+  observaciones: string;
   revisadaEl: Date | null;
 }
 
@@ -114,7 +122,8 @@ type F = Record<string, any>;
 // ───────────────────────── Proyectos ─────────────────────────
 
 const SELECT_PROYECTO = `
-  select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.escena, p.estado,
+  select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.escena, p.estado, p.observaciones,
+    c.suspendido as club_suspendido, e.extendida as etapa_extendida,
     c.id as club_id, c.slug as club_slug, c.nombre as club_nombre, c.escudo_id as club_escudo_id,
     e.id as etapa_id, e.numero as etapa_numero, e.titulo as etapa_titulo, e.estado as etapa_estado,
     e.meta, e.fecha_limite::text as fecha_limite,
@@ -145,6 +154,9 @@ function aProyecto(f: F): Proyecto {
     descripcion: f.descripcion,
     escena: f.escena,
     estado: f.estado,
+    observaciones: f.observaciones,
+    clubSuspendido: Boolean(f.club_suspendido),
+    etapaExtendida: Boolean(f.etapa_extendida),
     clubId: f.club_id,
     clubSlug: f.club_slug,
     clubNombre: f.club_nombre,
@@ -163,19 +175,29 @@ function aProyecto(f: F): Proyecto {
     falta: Math.max(0, meta - recaudado),
     completa,
     vencida,
-    abierta: f.estado === "publicado" && f.etapa_estado === "en_curso" && !completa && !vencida,
+    abierta: f.estado === "publicado" && !f.club_suspendido && f.etapa_estado === "en_curso" && !completa && !vencida,
   };
+}
+
+/** Estados en los que la página del proyecto se puede ver desde afuera. */
+export function esVisible(estado: Proyecto["estado"]) {
+  return estado === "publicado" || estado === "pausado" || estado === "cancelado" || estado === "finalizado";
 }
 
 export async function proyectosPublicados() {
   const filas = await sql<F>(
-    `${SELECT_PROYECTO} where p.estado in ('publicado', 'finalizado') order by p.publicado_el desc`,
+    `${SELECT_PROYECTO} where p.estado in ('publicado', 'finalizado') and not c.suspendido order by p.publicado_el desc`,
   );
   return filas.map(aProyecto);
 }
 
 export async function proyectoPorSlug(slug: string) {
   const f = await sqlUno<F>(`${SELECT_PROYECTO} where p.slug = $1`, [slug]);
+  return f ? aProyecto(f) : null;
+}
+
+export async function proyectoPorId(id: number) {
+  const f = await sqlUno<F>(`${SELECT_PROYECTO} where p.id = $1`, [id]);
   return f ? aProyecto(f) : null;
 }
 
@@ -255,7 +277,7 @@ export async function ligaPorSlug(slug: string) {
 
 const SELECT_CLUB = `
   select c.id, c.slug, c.nombre, c.barrio, c.ciudad, c.historia, c.conduccion, c.actividades, c.escudo_id,
-    c.alias, c.titular, c.cuit, l.nombre as liga_nombre, l.slug as liga_slug
+    c.alias, c.titular, c.cuit, c.suspendido, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
   from clubes c left join ligas l on l.id = c.liga_id`;
 
 function aClub(f: F): Club {
@@ -274,6 +296,8 @@ function aClub(f: F): Club {
     cuit: f.cuit,
     ligaNombre: f.liga_nombre,
     ligaSlug: f.liga_slug,
+    ligaId: f.liga_id,
+    suspendido: Boolean(f.suspendido),
   };
 }
 
@@ -288,7 +312,7 @@ export async function clubPorId(id: number) {
 }
 
 export async function clubesDeLiga(ligaId: number) {
-  const filas = await sql<F>(`${SELECT_CLUB} where c.liga_id = $1 order by c.nombre`, [ligaId]);
+  const filas = await sql<F>(`${SELECT_CLUB} where c.liga_id = $1 and not c.suspendido order by c.nombre`, [ligaId]);
   return filas.map(aClub);
 }
 
@@ -379,7 +403,7 @@ export async function clubDeArchivo(id: string) {
 
 const SELECT_APORTE = `
   select a.id, a.etapa_id, a.monto, a.nombre, a.apellido, a.dni, a.email, a.anonimo, a.aportante,
-    a.medio, a.estado, a.comprobante_id, a.creado_el,
+    a.medio, a.estado, a.motivo, a.comprobante_id, a.creado_el,
     mc.nombre as cargado_por, mr.nombre as resuelto_por,
     p.slug as proyecto_slug, p.titulo as proyecto_titulo, c.id as club_id, c.nombre as club_nombre
   from aportes a
@@ -402,6 +426,7 @@ function aAporte(f: F): Aporte {
     aportante: f.aportante,
     medio: f.medio,
     estado: f.estado,
+    motivo: f.motivo,
     comprobanteId: f.comprobante_id,
     creadoEl: f.creado_el,
     cargadoPor: f.cargado_por,
@@ -491,10 +516,20 @@ export async function confirmarAporte(id: string, opciones: { miembroId?: number
   return true;
 }
 
-export async function rechazarAporte(id: string, miembroId: number) {
-  await sql(
-    "update aportes set estado = 'rechazado', resuelto_por = $2 where id = $1 and estado = 'pendiente'",
-    [id, miembroId],
+export async function rechazarAporte(id: string, miembroId: number, motivo = "") {
+  const razon = motivo || "El club no encontró la transferencia en su cuenta.";
+  const filas = await sql(
+    "update aportes set estado = 'rechazado', resuelto_por = $2, motivo = $3 where id = $1 and estado = 'pendiente' returning id",
+    [id, miembroId, razon],
+  );
+  if (!filas.length) return;
+  const aporte = (await aportePorId(id))!;
+  await enviarCorreo(
+    aporte.email,
+    `No pudimos confirmar tu transferencia a ${aporte.clubNombre}`,
+    `Hola ${aporte.nombre}:\n\n${aporte.clubNombre} revisó tu transferencia de ${pesos(aporte.monto)} para "${aporte.proyectoTitulo}" y no la pudo confirmar.\n\n` +
+      `Motivo: ${razon}\n\nSi la plata salió de tu cuenta, respondé este correo con el comprobante y lo revisamos. ` +
+      `Si querés volver a intentarlo: ${urlBase()}/proyectos/${aporte.proyectoSlug}`,
   );
 }
 
@@ -564,7 +599,7 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
 export async function rendicionDeEtapa(etapaId: number): Promise<Rendicion | null> {
   const f = await sqlUno<F>(
     `select id, etapa_id, proveedor, monto_gastado, fecha_compra::text as fecha_compra, texto,
-       factura_id, foto_antes_id, foto_despues_id, recaudado, sobrante, estado, revisada_el
+       factura_id, foto_antes_id, foto_despues_id, recaudado, sobrante, estado, observaciones, revisada_el
      from rendiciones where etapa_id = $1`,
     [etapaId],
   );
@@ -582,6 +617,7 @@ export async function rendicionDeEtapa(etapaId: number): Promise<Rendicion | nul
     recaudado: f.recaudado,
     sobrante: f.sobrante,
     estado: f.estado,
+    observaciones: f.observaciones,
     revisadaEl: f.revisada_el,
   };
 }
@@ -609,8 +645,9 @@ export async function enviarRendicion(
        factura_id = coalesce(excluded.factura_id, rendiciones.factura_id),
        foto_antes_id = coalesce(excluded.foto_antes_id, rendiciones.foto_antes_id),
        foto_despues_id = coalesce(excluded.foto_despues_id, rendiciones.foto_despues_id),
-       recaudado = excluded.recaudado, sobrante = excluded.sobrante, enviada_el = now()
-     where rendiciones.estado = 'en_revision'`,
+       recaudado = excluded.recaudado, sobrante = excluded.sobrante, enviada_el = now(),
+       estado = 'en_revision', observaciones = ''
+     where rendiciones.estado in ('en_revision', 'devuelta')`,
     [etapaId, d.proveedor, d.montoGastado, d.fechaCompra, d.texto, d.facturaId, d.fotoAntesId, d.fotoDespuesId,
       e!.recaudado, calcularSobrante(e!.recaudado, d.montoGastado), miembroId],
   );
@@ -633,8 +670,8 @@ export async function publicarProyecto(proyectoId: number, escena: string) {
   await abrirEtapa(proyectoId, 1, 0);
 }
 
-export async function devolverProyecto(proyectoId: number) {
-  await sql("update proyectos set estado = 'borrador' where id = $1 and estado = 'en_revision'", [proyectoId]);
+export async function devolverProyecto(proyectoId: number, observaciones = "") {
+  await sql("update proyectos set estado = 'borrador', observaciones = $2 where id = $1 and estado = 'en_revision'", [proyectoId, observaciones]);
 }
 
 async function abrirEtapa(proyectoId: number, numero: number, arrastre: number) {
@@ -672,8 +709,11 @@ export async function aprobarRendicion(rendicionId: number) {
     "update etapas set estado = 'rendida' where id = $1 returning proyecto_id, numero",
     [r.etapa_id],
   );
-  const siguiente = await abrirEtapa(e!.proyecto_id, e!.numero + 1, r.sobrante);
-  if (!siguiente) await sql("update proyectos set estado = 'finalizado' where id = $1", [e!.proyecto_id]);
+  const cancelado = await sqlUno("select 1 as si from proyectos where id = $1 and estado = 'cancelado'", [e!.proyecto_id]);
+  if (!cancelado) {
+    const siguiente = await abrirEtapa(e!.proyecto_id, e!.numero + 1, r.sobrante);
+    if (!siguiente) await sql("update proyectos set estado = 'finalizado' where id = $1", [e!.proyecto_id]);
+  }
   const p = await sqlUno<F>(
     "select p.slug, p.titulo, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
     [e!.proyecto_id],
@@ -726,6 +766,8 @@ export interface Tablero {
 }
 
 export async function tablero() {
+  // Los aportes que alguien empezó y no terminó se borran a los 7 días, con sus datos personales.
+  await sql("delete from aportes where estado = 'iniciado' and creado_el < now() - interval '7 days'");
   return (await sqlUno<Tablero>(
     `select
        (select coalesce(sum(monto), 0) from aportes where estado = 'confirmado')::int as recaudado,
@@ -764,11 +806,12 @@ export interface ClubAdmin {
   mpUsuarioId: string | null;
   escudoId: string | null;
   proyectos: number;
+  suspendido: boolean;
 }
 
 export async function clubesAdmin() {
   return sql<ClubAdmin>(
-    `select c.id, c.slug, c.nombre, l.nombre as liga, c.ciudad, c.alias, c.mp_usuario_id as "mpUsuarioId", c.escudo_id as "escudoId",
+    `select c.id, c.slug, c.nombre, l.nombre as liga, c.ciudad, c.alias, c.mp_usuario_id as "mpUsuarioId", c.escudo_id as "escudoId", c.suspendido,
        (select count(*) from proyectos p where p.club_id = c.id)::int as proyectos
      from clubes c left join ligas l on l.id = c.liga_id order by c.nombre`,
   );
@@ -779,12 +822,15 @@ export interface UsuarioClub {
   clubId: number;
   nombre: string;
   email: string;
+  /** Ya eligió su clave. */
   activo: boolean;
+  /** Club + le quitó el acceso. */
+  quitado: boolean;
 }
 
 export async function usuariosDeClubes() {
   return sql<UsuarioClub>(
-    `select id, club_id as "clubId", nombre, email, (clave_hash is not null) as activo
+    `select id, club_id as "clubId", nombre, email, (clave_hash is not null) as activo, (not activo) as quitado
      from miembros where rol = 'club' and club_id is not null order by id`,
   );
 }
@@ -853,6 +899,7 @@ export const ESTADOS_APORTE: Record<string, string> = {
   pendiente: "Por confirmar",
   iniciado: "Sin terminar",
   rechazado: "Rechazado",
+  anulado: "Anulado",
 };
 
 export async function buscarAportes(f: { q?: string; estado?: string; clubId?: number }, limite = 100) {

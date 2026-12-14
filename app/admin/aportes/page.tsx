@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ESTADOS_APORTE, buscarAportes, clubesAdmin, nombreMedio } from "@/lib/datos";
 import { fechaCorta, pesos } from "@/lib/formato";
 
@@ -42,7 +43,7 @@ export default async function Aportes({ searchParams }: { searchParams: Promise<
 
       <p className="chico">
         {aportes.length === LIMITE ? `Se muestran los últimos ${LIMITE}; la descarga los trae todos.` : `${aportes.length} aportes.`}
-        {" "}Confirmados en esta lista: <b className="fuerte">{pesos(total)}</b>.
+        {" "}Confirmados en esta lista: <b className="fuerte">{pesos(total)}</b>. Tocá un nombre para confirmar, rechazar, anular o corregir ese aporte.
       </p>
 
       <div className="desplaza">
@@ -54,7 +55,7 @@ export default async function Aportes({ searchParams }: { searchParams: Promise<
             {aportes.map((a) => (
               <tr key={a.id}>
                 <td>{fechaCorta(a.creado_el)}</td>
-                <td><b className="fuerte">{a.nombre} {a.apellido}</b><br /><span className="gris">{a.email}</span></td>
+                <td><Link href={`/admin/aportes/${a.id}`} className="fuerte enlace">{a.nombre} {a.apellido}</Link><br /><span className="gris">{a.email}</span></td>
                 <td>{a.dni}</td>
                 <td>{a.club}<br /><span className="gris">{a.proyecto} · etapa {a.etapa}</span></td>
                 <td>{nombreMedio(a.medio)}</td>

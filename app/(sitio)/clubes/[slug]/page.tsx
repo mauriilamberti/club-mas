@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PaginaClub({ params, searchParams }: Props) {
   const club = await clubPorSlug((await params).slug);
-  if (!club) notFound();
+  if (!club || club.suspendido) notFound();
   const verClub = (await searchParams).ver === "club";
   const [todos, notas, fotos] = await Promise.all([proyectosDeClub(club.id), notasDeClub(club.id), fotosDeClub(club.id)]);
   const proyectos = todos.filter((p) => p.estado === "publicado" || p.estado === "finalizado");

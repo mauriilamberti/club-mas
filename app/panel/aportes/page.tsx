@@ -38,6 +38,7 @@ export default async function Aportes() {
               </p>
               <form className="dos">
                 <input type="hidden" name="id" value={a.id} />
+                <input type="text" name="motivo" maxLength={200} className="suelto" style={{ gridColumn: "1 / -1" }} aria-label="Motivo si no llegó" placeholder="Si no llegó, contale por qué (le llega por correo)" />
                 <button formAction={confirmarTransferencia} className="boton chico-b">Llegó, confirmar</button>
                 <button formAction={rechazarTransferencia} className="boton secundario chico-b">No llegó</button>
               </form>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { accionIngresar, ingresarDemo } from "@/app/acciones";
 import { CLAVE_DEMO, MODO_DEMO } from "@/lib/config";
@@ -34,6 +35,7 @@ export default async function Ingresar() {
           <input type="password" name="clave" autoComplete="current-password" required />
         </label>
       </Formulario>
+      <p className="chico" style={{ textAlign: "center" }}><Link href="/recuperar" className="enlace">Olvidé mi clave</Link></p>
 
       {MODO_DEMO && (
         <div className="bloque azul-b">
