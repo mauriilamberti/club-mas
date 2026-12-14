@@ -61,6 +61,23 @@ const MIGRACIONES: [string, string][] = [
   ],
 ];
 
+const PLAZO_CONSULTA_MS = 8_000;
+const PLAZO_MIGRACION_MS = 60_000;
+
+class ErrorDeConexion extends Error {}
+
+const CORTES = ["CONNECTION_CLOSED", "CONNECTION_ENDED", "CONNECTION_DESTROYED", "CONNECT_TIMEOUT", "ECONNRESET", "ETIMEDOUT", "EPIPE"];
+
+function esCorteDeConexion(error: unknown) {
+  if (error instanceof ErrorDeConexion) return true;
+  const codigo = (error as { code?: unknown } | null)?.code;
+  return typeof codigo === "string" && CORTES.includes(codigo);
+}
+
+function esLectura(texto: string) {
+  return /^\s*select\b/i.test(texto) && !/\b(insert|update|delete)\b/i.test(texto);
+}
+
 function leerSql(...partes: string[]) {
   return readFileSync(join(process.cwd(), "supabase", ...partes), "utf8");
 }
@@ -70,12 +87,45 @@ async function crearMotor(): Promise<Motor> {
   if (url) {
     const { default: postgres } = await import("postgres");
     // prepare:false es necesario con el pooler de Supabase en modo transacción.
-    const sql = postgres(url, { prepare: false, max: 5, onnotice: () => {} });
+    // En Vercel las funciones se congelan entre visitas y una conexión puede quedar muerta sin avisar:
+    // se sueltan las conexiones ociosas, y ninguna consulta espera para siempre.
+    const opciones = {
+      prepare: false,
+      max: 3,
+      idle_timeout: 20,
+      max_lifetime: 60 * 5,
+      connect_timeout: 10,
+      onnotice: () => {},
+    };
+    let cliente = postgres(url, opciones);
+    const correr = async (texto: string, parametros: unknown[], plazoMs: number, reintentar: boolean): Promise<Fila[]> => {
+      const usado = cliente;
+      let reloj: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return (await Promise.race([
+          usado.unsafe(texto, parametros as never[]),
+          new Promise<never>((_, rechazar) => {
+            reloj = setTimeout(() => rechazar(new ErrorDeConexion("La base de datos tardó demasiado en responder.")), plazoMs);
+          }),
+        ])) as unknown as Fila[];
+      } catch (error) {
+        if (!esCorteDeConexion(error)) throw error;
+        // La conexión no sirve más: se descarta y la próxima consulta abre una nueva.
+        if (usado === cliente) {
+          cliente = postgres(url, opciones);
+          usado.end({ timeout: 0 }).catch(() => {});
+        }
+        // Solo las lecturas se repiten solas; una escritura repetida podría duplicarse.
+        if (reintentar && esLectura(texto)) return correr(texto, parametros, plazoMs, false);
+        throw error;
+      } finally {
+        clearTimeout(reloj);
+      }
+    };
     return {
-      consultar: async (texto, parametros = []) =>
-        (await sql.unsafe(texto, parametros as never[])) as unknown as Fila[],
+      consultar: (texto, parametros = []) => correr(texto, parametros, PLAZO_CONSULTA_MS, true),
       ejecutar: async (texto) => {
-        await sql.unsafe(texto);
+        await correr(texto, [], PLAZO_MIGRACION_MS, false);
       },
     };
   }
