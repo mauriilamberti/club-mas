@@ -985,13 +985,126 @@ a.club-chico {
   flex-wrap: wrap;
   gap: 10px;
 }
-.compartir-redes {
+/* ── Cajón de compartir ── */
+.cajon {
+  border: 0;
+  padding: 0;
+  margin: auto auto 0;
+  width: 100%;
+  max-width: 520px;
+  max-height: 92dvh;
+  background: #fff;
+  color: var(--marino);
+  border-radius: 20px 20px 0 0;
+  overflow-y: auto;
+}
+.cajon[open] {
+  animation: cajon-sube 0.22s ease-out;
+}
+.cajon::backdrop {
+  background: rgba(11, 22, 40, 0.55);
+}
+@keyframes cajon-sube {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@media (min-width: 720px) {
+  .cajon {
+    margin: auto;
+    border-radius: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cajon[open] {
+    animation: none;
+  }
+}
+.cajon-cuerpo {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 18px 20px calc(22px + env(safe-area-inset-bottom));
 }
-.compartir-redes .compartir .boton {
-  flex: 1 1 auto;
+.cajon-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cajon-cerrar {
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  border: 0;
+  background: none;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.cajon-historias {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+}
+.cajon-imagen {
+  width: 108px;
+  height: 192px;
+  flex: none;
+  border-radius: 10px;
+  background: #0b1628;
+  object-fit: cover;
+}
+.cajon-lista {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cajon-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.red {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  color: #fff;
+  cursor: pointer;
+}
+.red:active {
+  transform: scale(0.98);
+}
+.red.instagram {
+  background: linear-gradient(45deg, #f58529, #dd2a7b 45%, #8134af 75%, #515bd4);
+}
+.red.whatsapp {
+  background: #25d366;
+  color: #07301a;
+}
+.red.facebook {
+  background: #1877f2;
+}
+.red.x {
+  background: #000;
+}
+.red.neutro {
+  background: var(--fondo-suave);
+  color: var(--marino);
 }
 
 /* ── Animación de entrada ── */
