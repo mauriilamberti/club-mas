@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { adminCambiarEscudo, adminQuitarFoto, adminSubirFoto } from "@/app/acciones";
+import { adminGuardarPerfil, adminQuitarFoto, adminSubirFoto } from "@/app/acciones";
+import { CamposPerfil } from "@/components/editores";
 import { adminEditarClub, adminEditarDeportista, adminSuspenderClub } from "@/app/acciones-control";
 import { esDeportista, TIPOS_ENTIDAD } from "@/lib/config";
 import { MAXIMO_FOTOS_CLUB, clubPorId, fotosDeClub, ligas } from "@/lib/datos";
 import { Formulario } from "@/components/formularios";
-import { Escudo } from "@/components/piezas";
 
 const AVISOS: Record<string, string> = {
   escudo: "Listo: el escudo quedó cargado. Ya se ve en todo el sitio.",
@@ -13,6 +13,7 @@ const AVISOS: Record<string, string> = {
   deportista: "Listo: los datos quedaron guardados.",
   suspendido: "La entidad quedó suspendida: sus proyectos no reciben aportes y sus usuarios no pueden entrar.",
   reactivado: "La entidad volvió a estar activa.",
+  perfil: "Listo: el perfil quedó guardado. Ya se ve en el sitio.",
   foto: "Listo: la foto quedó cargada en la sección del club.",
 };
 
@@ -34,7 +35,7 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
           <p className="parrafo" style={{ marginTop: 6 }}>
             {club.suspendido ? <b className="azul">Suspendida. </b> : null}
             Lo que cargues acá se ve en el inicio, en la página del club y en sus proyectos.{" "}
-            <Link href={`/clubes/${club.slug}?ver=club`} className="enlace">Ver cómo queda</Link>
+            <Link href={`/clubes/${club.slug}`} className="enlace">Ver cómo queda</Link>
           </p>
         </div>
         <Formulario accion={adminEditarClub} enviar="Guardar ficha">
@@ -47,10 +48,8 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
               {listaLigas.map((l) => <option key={l.id} value={l.id}>{l.nombre}</option>)}
             </select>
           </label>
-          <div className="dos">
-            <label className="campo">Barrio<input type="text" name="barrio" maxLength={60} defaultValue={club.barrio} /></label>
-            <label className="campo">Ciudad<input type="text" name="ciudad" maxLength={60} defaultValue={club.ciudad} /></label>
-          </div>
+          <input type="hidden" name="barrio" value={club.barrio} />
+          <input type="hidden" name="ciudad" value={club.ciudad} />
           <label className="campo">
             Alias para transferencias
             <input type="text" name="alias" maxLength={40} defaultValue={club.alias} />
@@ -105,23 +104,17 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
       </section>
 
       <section className="columna">
-        <h2 className="titulo">{esDeportista(club.tipo) ? "Foto o escudo" : "Escudo"}<span className="punto">.</span></h2>
-        <Formulario accion={adminCambiarEscudo} enviar={club.escudoId ? "Cambiar escudo" : "Subir escudo"}>
+        <h2 className="titulo">Perfil público<span className="punto">.</span></h2>
+        <p className="parrafo">Escudo, portada, color y textos que se ven en el perfil. La entidad también los puede cargar desde su panel.</p>
+        <Formulario accion={adminGuardarPerfil} enviar="Guardar perfil">
           <input type="hidden" name="club" value={club.id} />
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <Escudo id={club.escudoId} nombre={club.nombre} clase="grande" />
-            <label className="campo" style={{ flex: 1 }}>
-              Escudo
-              <input type="file" name="escudo" accept="image/png,image/jpeg,image/webp" required />
-              <span className="ayuda">PNG con fondo transparente si lo tienen. Hasta 4 MB.</span>
-            </label>
-          </div>
+          <CamposPerfil club={club} />
         </Formulario>
       </section>
 
       <section className="columna">
         <h2 className="titulo">Fotos<span className="punto">.</span></h2>
-        <p className="chico">{fotos.length} de {MAXIMO_FOTOS_CLUB}. Se ven en la pestaña Club de la entidad.</p>
+        <p className="chico">{fotos.length} de {MAXIMO_FOTOS_CLUB}. Se ven en el perfil de la entidad.</p>
         <div className="fotos-club">
           {fotos.map((f) => (
             <figure key={f.id}>

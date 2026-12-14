@@ -35,6 +35,12 @@ import {
   faltaParaPublicar,
   demasiadosIntentos,
   demasiadasPropuestas,
+  MAXIMO_IMAGENES_PROYECTO,
+  agregarImagenProyecto,
+  guardarDetalleProyecto,
+  imagenesDeProyecto,
+  proyectoPorId,
+  quitarImagenProyecto,
 } from "@/lib/datos";
 import { enviarCorreo } from "@/lib/correo";
 import { avisarClub, avisarEquipo } from "@/lib/avisos";
@@ -271,6 +277,8 @@ export async function enviarProyecto(_: Estado, f: FormData): Promise<Estado> {
     titulo: titulo.slice(0, 80),
     necesidad: necesidad.slice(0, 50),
     descripcion: descripcion.slice(0, 600),
+    detalle: texto(f, "detalle").slice(0, 4000),
+    beneficia: texto(f, "beneficia").slice(0, 600),
     etapas: etapas.slice(0, 6),
   });
   redirect("/panel/proyecto?enviado=1");
@@ -316,24 +324,94 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
   redirect("/panel/rendir?enviada=1");
 }
 
-/** El club edita su identidad: escudo y textos de su sección. */
+/** Lee del formulario el perfil público de una entidad (lo usan el panel del club y el de Club +). */
+async function leerPerfil(f: FormData) {
+  const color = texto(f, "color").toLowerCase();
+  const usuario = (campo: string) => texto(f, campo).replace(/^https?:\/\/(www\.)?(instagram|facebook)\.com\//i, "").replace(/^@/, "").replace(/[^\w.\-]/g, "").slice(0, 60);
+  return {
+    barrio: texto(f, "barrio").slice(0, 60),
+    ciudad: texto(f, "ciudad").slice(0, 60),
+    historia: texto(f, "historia").slice(0, 1500),
+    conduccion: texto(f, "conduccion").slice(0, 400),
+    actividades: texto(f, "actividades").slice(0, 600),
+    lema: texto(f, "lema").slice(0, 80),
+    color: f.get("usar_color") && /^#[0-9a-f]{6}$/.test(color) ? color : "",
+    objetivos: texto(f, "objetivos").slice(0, 800),
+    ofrece: texto(f, "ofrece").slice(0, 800),
+    fundacion: texto(f, "fundacion").replace(/[^\d]/g, "").slice(0, 4),
+    instagram: usuario("instagram"),
+    facebook: usuario("facebook"),
+    escudoId: await guardarArchivo(f.get("escudo"), true, true),
+    portadaId: await guardarArchivo(f.get("portada"), true, true),
+    quitarPortada: Boolean(f.get("quitar_portada")),
+  };
+}
+
+/** El club edita su perfil: escudo, portada, color y textos de su sección. */
 export async function guardarClub(_: Estado, f: FormData): Promise<Estado> {
   const m = await exigirClub();
-  let escudoId: string | null;
   try {
-    escudoId = await guardarArchivo(f.get("escudo"), true, true);
+    await actualizarClub(m.clubId, await leerPerfil(f));
   } catch (error) {
     return { error: (error as Error).message };
   }
-  await actualizarClub(m.clubId, {
-    barrio: texto(f, "barrio").slice(0, 60),
-    ciudad: texto(f, "ciudad").slice(0, 60),
-    historia: texto(f, "historia").slice(0, 800),
-    conduccion: texto(f, "conduccion").slice(0, 400),
-    actividades: texto(f, "actividades").slice(0, 400),
-    escudoId,
-  });
   redirect("/panel/club?guardado=1");
+}
+
+/** Club + edita el perfil público de una entidad. */
+export async function adminGuardarPerfil(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const club = await clubPorId(Number(texto(f, "club")));
+  if (!club) return { error: "No encontramos la entidad." };
+  try {
+    await actualizarClub(club.id, await leerPerfil(f));
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  await registrar(m, "Editó el perfil público de una entidad", club.nombre);
+  redirect(`/admin/clubes/${club.id}?ok=perfil`);
+}
+
+// ───────────────────────── Detalle e imágenes del proyecto ─────────────────────────
+
+/** Proyecto que puede editar quien está en sesión: cualquiera si es de Club +, los propios si es del club. */
+async function proyectoEditable(id: number) {
+  const m = await miembroActual();
+  if (!m) redirect("/ingresar");
+  const p = await proyectoPorId(id);
+  if (!p || (m.rol !== "admin" && p.clubId !== m.clubId)) return null;
+  return { p, m, volver: m.rol === "admin" ? `/admin/proyectos/${p.id}` : `/panel/proyecto/${p.id}` };
+}
+
+export async function guardarDetalle(_: Estado, f: FormData): Promise<Estado> {
+  const e = await proyectoEditable(Number(texto(f, "proyecto")));
+  if (!e) return { error: "No encontramos el proyecto." };
+  await guardarDetalleProyecto(e.p.id, texto(f, "detalle").slice(0, 4000), texto(f, "beneficia").slice(0, 600));
+  if (e.m.rol === "admin") await registrar(e.m, "Editó el detalle de un proyecto", e.p.titulo);
+  redirect(`${e.volver}?ok=detalle`);
+}
+
+export async function subirImagenProyecto(_: Estado, f: FormData): Promise<Estado> {
+  const e = await proyectoEditable(Number(texto(f, "proyecto")));
+  if (!e) return { error: "No encontramos el proyecto." };
+  if ((await imagenesDeProyecto(e.p.id)).length >= MAXIMO_IMAGENES_PROYECTO)
+    return { error: `Cada proyecto puede tener hasta ${MAXIMO_IMAGENES_PROYECTO} imágenes. Quitá una para sumar otra.` };
+  let archivoId: string | null;
+  try {
+    archivoId = await guardarArchivo(f.get("imagen"), true, true);
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  if (!archivoId) return { error: "Elegí una imagen." };
+  await agregarImagenProyecto(e.p.id, archivoId, texto(f, "tipo") === "plano" ? "plano" : "foto", texto(f, "pie").slice(0, 100));
+  redirect(`${e.volver}?ok=imagen`);
+}
+
+export async function quitarImagen(f: FormData) {
+  const e = await proyectoEditable(Number(texto(f, "proyecto")));
+  if (!e) return;
+  await quitarImagenProyecto(e.p.id, Number(texto(f, "id")));
+  redirect(`${e.volver}?ok=quitada`);
 }
 
 export async function subirFotoClub(_: Estado, f: FormData): Promise<Estado> {

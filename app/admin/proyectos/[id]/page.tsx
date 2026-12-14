@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminCambiarCompetencia, adminEditarProyecto, adminEstadoProyecto, adminExtenderPlazo } from "@/app/acciones-control";
-import { esVisible, etapasDeProyecto, proyectoPorId } from "@/lib/datos";
+import { esVisible, etapasDeProyecto, imagenesDeProyecto, proyectoPorId } from "@/lib/datos";
+import { EditorDetalle } from "@/components/editores";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Formulario } from "@/components/formularios";
 import { esDeportista, ESTADOS_PROYECTO } from "@/lib/config";
@@ -13,7 +14,7 @@ const ESTADOS_ETAPA = { pendiente: "Sin abrir", en_curso: "En curso", completa: 
 export default async function ProyectoAdmin({ params, searchParams }: Props) {
   const p = await proyectoPorId(Number((await params).id) || 0);
   if (!p) notFound();
-  const [etapas, { ok }] = await Promise.all([etapasDeProyecto(p.id), searchParams]);
+  const [etapas, imagenes, { ok }] = await Promise.all([etapasDeProyecto(p.id), imagenesDeProyecto(p.id), searchParams]);
   const pendientes = etapas.filter((e) => e.estado === "pendiente");
   const enCurso = p.etapaEstado === "en_curso" && (p.estado === "publicado" || p.estado === "pausado");
 
@@ -69,6 +70,12 @@ export default async function ProyectoAdmin({ params, searchParams }: Props) {
             </div>
           ))}
         </Formulario>
+      </section>
+
+      <section className="columna">
+        <h2 className="titulo">Detalle e imágenes<span className="punto">.</span></h2>
+        <p className="parrafo">El proyecto contado completo, con planos y fotos. El club también lo carga desde su panel.</p>
+        <EditorDetalle p={p} imagenes={imagenes} />
       </section>
 
       {enCurso && (

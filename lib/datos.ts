@@ -15,6 +15,10 @@ export interface Proyecto {
   titulo: string;
   necesidad: string;
   descripcion: string;
+  /** La idea completa, contada en detalle. */
+  detalle: string;
+  /** A quiénes beneficia. */
+  beneficia: string;
   escena: string;
   estado: "borrador" | "en_revision" | "publicado" | "pausado" | "cancelado" | "finalizado";
   /** Lo que Club + le dijo al club al devolver, pausar o cancelar. */
@@ -111,6 +115,16 @@ export interface Club {
   conduccion: string;
   actividades: string;
   escudoId: string | null;
+  /** Frase corta que se lee bajo el nombre. */
+  lema: string;
+  /** Color propio (#rrggbb) o vacío. */
+  color: string;
+  portadaId: string | null;
+  objetivos: string;
+  ofrece: string;
+  fundacion: string;
+  instagram: string;
+  facebook: string;
   alias: string;
   titular: string;
   cuit: string;
@@ -152,7 +166,7 @@ type F = Record<string, any>;
 // ───────────────────────── Proyectos ─────────────────────────
 
 const SELECT_PROYECTO = `
-  select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.escena, p.estado, p.observaciones,
+  select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.detalle, p.beneficia, p.escena, p.estado, p.observaciones,
     c.suspendido as club_suspendido, c.tipo as club_tipo, c.disciplina as club_disciplina, c.aval_entidad as club_aval,
     p.competencia, p.competencia_fecha::text as competencia_fecha, p.competencia_lugar, p.competencia_nota, e.extendida as etapa_extendida,
     c.id as club_id, c.slug as club_slug, c.nombre as club_nombre, c.escudo_id as club_escudo_id,
@@ -193,6 +207,8 @@ function aProyecto(f: F): Proyecto {
     titulo: f.titulo,
     necesidad: f.necesidad,
     descripcion: f.descripcion,
+    detalle: f.detalle,
+    beneficia: f.beneficia,
     escena: f.escena,
     estado: f.estado,
     observaciones: f.observaciones,
@@ -332,7 +348,7 @@ export async function ligaPorSlug(slug: string) {
 const SELECT_CLUB = `
   select c.id, c.slug, c.nombre, c.barrio, c.ciudad, c.historia, c.conduccion, c.actividades, c.escudo_id,
     c.alias, c.titular, c.cuit, c.suspendido, c.tipo, c.disciplina, c.aval_entidad, c.aval_contacto,
-    c.identidad_verificada, c.menor, c.tutor, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
+    c.identidad_verificada, c.menor, c.tutor, c.lema, c.color, c.portada_id, c.objetivos, c.ofrece, c.fundacion, c.instagram, c.facebook, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
   from clubes c left join ligas l on l.id = c.liga_id`;
 
 function aClub(f: F): Club {
@@ -346,6 +362,14 @@ function aClub(f: F): Club {
     conduccion: f.conduccion,
     actividades: f.actividades,
     escudoId: f.escudo_id,
+    lema: f.lema,
+    color: f.color,
+    portadaId: f.portada_id,
+    objetivos: f.objetivos,
+    ofrece: f.ofrece,
+    fundacion: f.fundacion,
+    instagram: f.instagram,
+    facebook: f.facebook,
     alias: f.alias,
     titular: f.titular,
     cuit: f.cuit,
@@ -400,15 +424,33 @@ export async function fotosDeClub(clubId: number) {
 
 export const MAXIMO_FOTOS_CLUB = 8;
 
-/** El club edita su identidad: textos y, si subió uno nuevo, el escudo. */
-export async function actualizarClub(
-  clubId: number,
-  d: { barrio: string; ciudad: string; historia: string; conduccion: string; actividades: string; escudoId: string | null },
-) {
+export interface DatosPerfil {
+  barrio: string;
+  ciudad: string;
+  historia: string;
+  conduccion: string;
+  actividades: string;
+  lema: string;
+  color: string;
+  objetivos: string;
+  ofrece: string;
+  fundacion: string;
+  instagram: string;
+  facebook: string;
+  escudoId: string | null;
+  portadaId: string | null;
+  quitarPortada: boolean;
+}
+
+/** Perfil público de la entidad: textos, color y, si se subieron, escudo y portada. Lo edita el club o Club +. */
+export async function actualizarClub(clubId: number, d: DatosPerfil) {
   await sql(
     `update clubes set barrio = $2, ciudad = $3, historia = $4, conduccion = $5, actividades = $6,
-       escudo_id = coalesce($7, escudo_id) where id = $1`,
-    [clubId, d.barrio, d.ciudad, d.historia, d.conduccion, d.actividades, d.escudoId],
+       escudo_id = coalesce($7, escudo_id), lema = $8, color = $9, objetivos = $10, ofrece = $11, fundacion = $12,
+       instagram = $13, facebook = $14, portada_id = case when $16 then null else coalesce($15, portada_id) end
+     where id = $1`,
+    [clubId, d.barrio, d.ciudad, d.historia, d.conduccion, d.actividades, d.escudoId, d.lema, d.color, d.objetivos, d.ofrece,
+      d.fundacion, d.instagram, d.facebook, d.portadaId, d.quitarPortada],
   );
 }
 
@@ -688,6 +730,8 @@ export interface DatosProyecto {
   necesidad: string;
   descripcion: string;
   etapas: { titulo: string; presupuesto: number }[];
+  detalle?: string;
+  beneficia?: string;
   competencia?: string;
   competenciaFecha?: string | null;
   competenciaLugar?: string;
@@ -699,9 +743,9 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
   let slug = slugificar(`${d.titulo} ${club!.slug}`);
   if (await sqlUno("select 1 from proyectos where slug = $1", [slug])) slug += "-" + Date.now().toString(36).slice(-4);
   const p = await sqlUno<{ id: number }>(
-    `insert into proyectos (slug, club_id, titulo, necesidad, descripcion, estado, creado_por, competencia, competencia_fecha, competencia_lugar)
-     values ($1, $2, $3, $4, $5, 'en_revision', $6, $7, $8::date, $9) returning id`,
-    [slug, clubId, d.titulo, d.necesidad, d.descripcion, miembroId, d.competencia ?? "", d.competenciaFecha ?? null, d.competenciaLugar ?? ""],
+    `insert into proyectos (slug, club_id, titulo, necesidad, descripcion, estado, creado_por, competencia, competencia_fecha, competencia_lugar, detalle, beneficia)
+     values ($1, $2, $3, $4, $5, 'en_revision', $6, $7, $8::date, $9, $10, $11) returning id`,
+    [slug, clubId, d.titulo, d.necesidad, d.descripcion, miembroId, d.competencia ?? "", d.competenciaFecha ?? null, d.competenciaLugar ?? "", d.detalle ?? "", d.beneficia ?? ""],
   );
   let n = 1;
   for (const e of d.etapas) {
@@ -715,6 +759,36 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
     `${club!.nombre} cargó el proyecto "${d.titulo}" con ${d.etapas.length} etapa${d.etapas.length === 1 ? "" : "s"}. Está esperando tu revisión en el Tablero.`,
   );
   return slug;
+}
+
+// ───────────────────────── Detalle e imágenes del proyecto ─────────────────────────
+
+export const MAXIMO_IMAGENES_PROYECTO = 10;
+
+export interface ImagenProyecto {
+  id: number;
+  archivoId: string;
+  tipo: "foto" | "plano";
+  pie: string;
+}
+
+export async function imagenesDeProyecto(proyectoId: number) {
+  return sql<ImagenProyecto>(
+    'select id, archivo_id as "archivoId", tipo, pie from imagenes_proyecto where proyecto_id = $1 order by (tipo = \'plano\') desc, id',
+    [proyectoId],
+  );
+}
+
+export async function guardarDetalleProyecto(proyectoId: number, detalle: string, beneficia: string) {
+  await sql("update proyectos set detalle = $2, beneficia = $3 where id = $1", [proyectoId, detalle, beneficia]);
+}
+
+export async function agregarImagenProyecto(proyectoId: number, archivoId: string, tipo: "foto" | "plano", pie: string) {
+  await sql("insert into imagenes_proyecto (proyecto_id, archivo_id, tipo, pie) values ($1, $2, $3, $4)", [proyectoId, archivoId, tipo, pie]);
+}
+
+export async function quitarImagenProyecto(proyectoId: number, imagenId: number) {
+  await sql("delete from imagenes_proyecto where id = $2 and proyecto_id = $1", [proyectoId, imagenId]);
 }
 
 export async function rendicionDeEtapa(etapaId: number): Promise<Rendicion | null> {
