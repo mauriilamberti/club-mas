@@ -1712,3 +1712,18 @@ a.club-chico {
     gap: 30px 44px;
   }
 }
+
+/* ── Grupo de casillas en un formulario ── */
+.grupo-casillas {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+.grupo-casillas legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
