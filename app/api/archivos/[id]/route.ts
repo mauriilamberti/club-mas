@@ -1,7 +1,11 @@
 import { archivoPorId, clubDeArchivo, esUuid } from "@/lib/datos";
+import { tipoReal } from "@/lib/archivos";
 import { miembroActual } from "@/lib/sesion";
 
-/** Sirve un archivo subido. Las fotos son públicas; comprobantes y facturas, solo para el club dueño y Club +. */
+/**
+ * Sirve un archivo subido. Las fotos son públicas; comprobantes y facturas, solo para el club dueño y Club +.
+ * Nunca se ejecuta nada: el tipo sale del contenido real, los PDF bajan como descarga y la respuesta va aislada.
+ */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!esUuid(id)) return new Response("No encontrado", { status: 404 });
@@ -13,13 +17,20 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     const permitido = m && (m.rol === "admin" || m.clubId === (await clubDeArchivo(id)));
     if (!permitido) return new Response("No encontrado", { status: 404 });
   }
-  return new Response(Buffer.from(archivo.contenido), {
+  const contenido = Buffer.from(archivo.contenido);
+  // Lo que se guardó antes de la revisión de contenido se vuelve a mirar acá.
+  const tipo = tipoReal(contenido);
+  const esImagen = tipo !== null && tipo !== "application/pdf";
+  const nombre = (tipo ? archivo.nombre : "archivo.bin").replace(/[^\w.\-]/g, "_");
+  return new Response(contenido, {
     headers: {
-      "Content-Type": archivo.tipo,
-      "Content-Disposition": `inline; filename="${encodeURIComponent(archivo.nombre)}"`,
+      "Content-Type": tipo ?? "application/octet-stream",
+      "Content-Disposition": `${esImagen ? "inline" : "attachment"}; filename="${nombre}"`,
       "Cache-Control": archivo.publico ? "public, max-age=31536000, immutable" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "X-Robots-Tag": "noindex",
     },
   });
 }

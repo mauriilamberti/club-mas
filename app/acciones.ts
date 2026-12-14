@@ -67,9 +67,14 @@ export interface Estado {
 const texto = (f: FormData, campo: string) => String(f.get(campo) ?? "").trim();
 const entero = (valor: string) => Number(valor.replace(/[^\d]/g, "")) || 0;
 
+/** Si el campo trampa vino completo, lo llenó un robot. */
+const esRobot = (f: FormData) => texto(f, "sitio_web") !== "";
+const RECHAZO_ROBOT = { error: "No pudimos procesar el envío. Recargá la página y probá de nuevo." };
+
 // ───────────────────────── Aportar (sitio público) ─────────────────────────
 
 export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
+  if (esRobot(f)) return RECHAZO_ROBOT;
   const proyecto = await proyectoPorSlug(texto(f, "slug"));
   if (!proyecto || !proyecto.abierta) return { error: "Este proyecto no está recibiendo aportes en este momento." };
 
@@ -121,6 +126,7 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
 }
 
 export async function enviarComprobante(_: Estado, f: FormData): Promise<Estado> {
+  if (esRobot(f)) return RECHAZO_ROBOT;
   const aporte = await aportePorId(texto(f, "id"));
   if (!aporte || aporte.medio !== "transferencia") return { error: "No encontramos este aporte." };
   if (aporte.estado === "iniciado") {
@@ -491,6 +497,7 @@ export async function accionActivar(_: Estado, f: FormData): Promise<Estado> {
 // ───────────────────────── Empresas ─────────────────────────
 
 export async function enviarPropuesta(_: Estado, f: FormData): Promise<Estado> {
+  if (esRobot(f)) return RECHAZO_ROBOT;
   const proyecto = await proyectoPorSlug(texto(f, "slug"));
   if (!proyecto) return { error: "No encontramos el proyecto." };
   const tipo = texto(f, "tipo");
@@ -570,6 +577,7 @@ export async function adminQuitarFoto(f: FormData) {
 
 /** La persona pide entrar con su correo. La respuesta es la misma tenga o no aportes, para no revelar quién aportó. */
 export async function pedirAccesoSocio(_: Estado, f: FormData): Promise<Estado> {
+  if (esRobot(f)) return RECHAZO_ROBOT;
   const email = texto(f, "email").toLowerCase().slice(0, 120);
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
   const socioId = await socioPorEmail(email);

@@ -20,6 +20,8 @@ export function Formulario({
   const [estado, despachar, enviando] = useActionState<Estado, FormData>(accion, {});
   return (
     <form action={despachar} className={clase}>
+      {/* Trampa para robots: una persona no la ve ni la completa. */}
+      <input type="text" name="sitio_web" tabIndex={-1} autoComplete="off" aria-hidden="true" className="trampa" />
       {children}
       {estado.error && <p className="error" role="alert">{estado.error}</p>}
       <button type="submit" className={`boton ancho${secundario ? " secundario" : ""}`} disabled={enviando}>
