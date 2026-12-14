@@ -1,3 +1,4 @@
+import { CompartirHistorias } from "@/components/compartir";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { aportePorId, confirmarAporte, proyectoPorSlug } from "@/lib/datos";
@@ -47,7 +48,6 @@ export default async function Gracias({ params, searchParams }: Props) {
   const mismaEtapa = p.etapaId === aporte.etapaId;
   const antes = Math.max(0, Math.floor(((p.recaudado - aporte.monto) / p.meta) * 100));
   const enlace = `${urlBase()}/proyectos/${p.slug}`;
-  const mensaje = `Acabo de aportar a "${p.titulo}" de ${p.clubNombre}. ${fraseTexto(p)} Sumate: ${enlace}`;
 
   return (
     <div className="angosta columna cuerpo entra" style={{ paddingTop: 40 }}>
@@ -71,9 +71,12 @@ export default async function Gracias({ params, searchParams }: Props) {
           <b className="fuerte">{pesos(p.recaudado)}</b> de {pesos(p.meta)}
         </p>
       </div>
-      <a href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noopener" className="boton ancho">
-        Compartir por WhatsApp
-      </a>
+      <CompartirHistorias
+        imagen={`/api/compartir/${p.slug}?formato=historia&momento=aporte`}
+        enlace={enlace}
+        mensaje={`Acabo de aportar a "${p.titulo}" de ${p.clubNombre}. ${fraseTexto(p)} Sumate:`}
+        archivo={`club-mas-${p.slug}.png`}
+      />
       <Link href={`/proyectos/${p.slug}`} className="boton secundario ancho">Ver el proyecto</Link>
       {aporte.aportante === "persona" && (
         <div className="bloque azul-b">
