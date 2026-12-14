@@ -4,99 +4,114 @@ import { notFound } from "next/navigation";
 import { clubPorSlug, fotosDeClub, notasDeClub, proyectosDeClub } from "@/lib/datos";
 import { fechaLarga } from "@/lib/formato";
 import { Escudo, TarjetaProyecto } from "@/components/piezas";
+import { Galeria, TextoLargo } from "@/components/galeria";
 import { esDeportista, TIPOS_ENTIDAD } from "@/lib/config";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ ver?: string }> };
+type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const club = await clubPorSlug((await params).slug);
-  return { title: club?.nombre };
+  return { title: club?.nombre, description: club?.lema || club?.historia.slice(0, 150) };
 }
 
-export default async function PaginaClub({ params, searchParams }: Props) {
+/** Sobre un color propio, ¿se lee mejor texto blanco o azul marino? */
+function textoSobre(color: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#0b1628" : "#ffffff";
+}
+
+/** Perfil público de una entidad: club, deportista o pareja. */
+export default async function PaginaClub({ params }: Props) {
   const club = await clubPorSlug((await params).slug);
   if (!club || club.suspendido) notFound();
-  const verClub = (await searchParams).ver === "club";
   const [todos, notas, fotos] = await Promise.all([proyectosDeClub(club.id), notasDeClub(club.id), fotosDeClub(club.id)]);
   const depo = esDeportista(club.tipo);
   const pareja = club.tipo === "pareja";
   const proyectos = todos.filter((p) => p.estado === "publicado" || p.estado === "finalizado");
+  const acento = club.color || "#0b1628";
+  const lugar = [club.barrio, club.ciudad].filter(Boolean).join(", ");
+  const datos = [
+    depo ? `${TIPOS_ENTIDAD[club.tipo]}${club.disciplina ? ` · ${club.disciplina}` : ""}` : "",
+    lugar,
+    club.fundacion ? (depo ? `Compite desde ${club.fundacion}` : `Desde ${club.fundacion}`) : "",
+  ].filter(Boolean);
+  const secciones: [string, string][] = [
+    [depo && !pareja ? "Quién soy" : "Quiénes somos", club.historia],
+    [depo && !pareja ? "Qué busco" : "Qué buscamos", club.objetivos],
+    [depo && !pareja ? "Qué ofrezco" : "Qué ofrecemos", club.ofrece],
+    [depo ? "Resultados y calendario" : "Qué hacemos", club.actividades],
+    [depo ? "Quién acompaña" : "Quién lo conduce", club.conduccion],
+  ];
 
   return (
-    <div className="media columna cuerpo entra">
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <Escudo id={club.escudoId} nombre={club.nombre} clase="grande" />
-        <div>
-          <h1 className="titulo" style={{ fontSize: 26 }}>{club.nombre}</h1>
-          <p className="chico" style={{ marginTop: 4 }}>
-            {club.ligaSlug && <Link href={`/ligas/${club.ligaSlug}`}>{club.ligaNombre}</Link>}
-            {club.ligaSlug && " · "}
-            {depo && `${TIPOS_ENTIDAD[club.tipo]}${club.disciplina ? ` · ${club.disciplina}` : ""} · `}
-            {[club.barrio, club.ciudad].filter(Boolean).join(", ")}
+    <div className="media columna cuerpo entra perfil" style={{ "--acento": acento, "--sobre-acento": textoSobre(acento) } as React.CSSProperties}>
+      <header className="perfil-cabeza">
+        <div className={`perfil-portada${club.portadaId ? "" : " lisa"}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {club.portadaId && <img src={`/api/archivos/${club.portadaId}`} alt={`Portada de ${club.nombre}`} />}
+        </div>
+        <div className="perfil-identidad">
+          <span className="perfil-escudo"><Escudo id={club.escudoId} nombre={club.nombre} clase="grande" /></span>
+          <div>
+            <h1 className="titulo">{club.nombre}</h1>
+            {club.lema && <p className="perfil-lema">{club.lema}</p>}
+          </div>
+        </div>
+        <p className="chico">
+          {club.ligaSlug && <><Link href={`/ligas/${club.ligaSlug}`} className="enlace">{club.ligaNombre}</Link>{datos.length > 0 && " · "}</>}
+          {datos.join(" · ")}
+        </p>
+        {depo && (club.avalEntidad || club.identidadVerificada) && (
+          <p className="chico">
+            {club.avalEntidad && <>Con el aval de <b className="fuerte">{club.avalEntidad}</b></>}
+            {club.avalEntidad && club.identidadVerificada && " · "}
+            {club.identidadVerificada && "Identidad verificada por Club +"}
           </p>
-          {depo && (club.avalEntidad || club.identidadVerificada) && (
-            <p className="chico" style={{ marginTop: 4 }}>
-              {club.avalEntidad && <>Con el aval de <b className="fuerte">{club.avalEntidad}</b></>}
-              {club.avalEntidad && club.identidadVerificada && " · "}
-              {club.identidadVerificada && "Identidad verificada por Club +"}
-            </p>
-          )}
-        </div>
-      </div>
+        )}
+        {(club.instagram || club.facebook) && (
+          <p className="perfil-redes">
+            {club.instagram && <a href={`https://www.instagram.com/${club.instagram}`} target="_blank" rel="noopener nofollow">Instagram</a>}
+            {club.facebook && <a href={`https://www.facebook.com/${club.facebook}`} target="_blank" rel="noopener nofollow">Facebook</a>}
+          </p>
+        )}
+      </header>
 
-      <nav className="pestanas" aria-label="Secciones">
-        <Link href={`/clubes/${club.slug}`} aria-current={verClub ? undefined : "page"} scroll={false}>Proyecto</Link>
-        <Link href={`/clubes/${club.slug}?ver=club`} aria-current={verClub ? "page" : undefined} scroll={false}>{depo ? (pareja ? "Quiénes son" : "Quién es") : "Club"}</Link>
-      </nav>
+      <section>
+        <h2 className="perfil-rotulo">{proyectos.length === 1 ? "Su proyecto" : "Sus proyectos"}</h2>
+        {proyectos.length === 0 && <p className="parrafo">{depo ? "Todavía no tiene proyectos publicados." : "Este club todavía no tiene proyectos publicados."}</p>}
+        {proyectos.map((p) => (
+          <div key={p.id} style={{ marginBottom: 16 }}>
+            <TarjetaProyecto p={p} conClub={false} />
+            <p className="parrafo">{p.descripcion}</p>
+          </div>
+        ))}
+      </section>
 
-      {!verClub && (
-        <div>
-          {proyectos.length === 0 && <p className="parrafo">{depo ? "Todavía no tiene proyectos publicados." : "Este club todavía no tiene proyectos publicados."}</p>}
-          {proyectos.map((p) => (
-            <div key={p.id} style={{ marginBottom: 16 }}>
-              <TarjetaProyecto p={p} conClub={false} />
-              <p className="parrafo">{p.descripcion}</p>
-            </div>
-          ))}
-        </div>
+      <section id="perfil" className="perfil-secciones">
+        {secciones.filter(([, texto]) => texto).map(([titulo, texto]) => (
+          <div key={titulo}>
+            <h2 className="perfil-rotulo">{titulo}</h2>
+            <TextoLargo texto={texto} corte={700} />
+          </div>
+        ))}
+      </section>
+
+      {fotos.length > 0 && (
+        <section>
+          <h2 className="perfil-rotulo">Fotos</h2>
+          <Galeria imagenes={fotos} nombre={club.nombre} />
+        </section>
       )}
 
-      {verClub && (
-        <div className="bloque" style={{ gap: 16 }}>
-          {fotos.length > 0 && (
-            <div className="fotos-club">
-              {fotos.map((f) => (
-                <figure key={f.id}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/archivos/${f.archivoId}`} alt={f.pie || `Foto de ${club.nombre}`} loading="lazy" />
-                  {f.pie && <figcaption>{f.pie}</figcaption>}
-                </figure>
-              ))}
-            </div>
-          )}
-          <div>
-            <h2 className="subtitulo">{depo && !pareja ? "Quién soy" : "Quiénes somos"}</h2>
-            <p className="parrafo">{club.historia}</p>
-          </div>
-          <div>
-            <h2 className="subtitulo">{depo ? "Quién acompaña" : "Quién lo conduce"}</h2>
-            <p className="parrafo">{club.conduccion}</p>
-          </div>
-          <div>
-            <h2 className="subtitulo">{depo ? "Resultados y calendario" : "Qué hacemos"}</h2>
-            <p className="parrafo">{club.actividades}</p>
-          </div>
-          {notas.length > 0 && (
-            <div>
-              <h2 className="subtitulo">Notas</h2>
-              {notas.map((n) => (
-                <p key={n.fecha + n.texto} className="parrafo" style={{ marginTop: 6 }}>
-                  <span className="fuerte">{fechaLarga(n.fecha)}.</span> {n.texto}
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
+      {notas.length > 0 && (
+        <section>
+          <h2 className="perfil-rotulo">Novedades</h2>
+          {notas.map((n) => (
+            <p key={n.fecha + n.texto} className="parrafo" style={{ marginTop: 6 }}>
+              <span className="fuerte">{fechaLarga(n.fecha)}.</span> {n.texto}
+            </p>
+          ))}
+        </section>
       )}
     </div>
   );

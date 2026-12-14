@@ -55,6 +55,16 @@ export function CamposProyecto() {
       <label className="campo">
         Contalo en dos o tres líneas
         <textarea name="descripcion" rows={3} maxLength={600} placeholder="Qué problema hay hoy, qué se compra y a quién beneficia" />
+        <span className="ayuda">Es lo primero que se lee. Corto y claro.</span>
+      </label>
+      <label className="campo">
+        El proyecto completo (opcional)
+        <textarea name="detalle" rows={6} maxLength={4000} placeholder="Todo lo que alguien querría saber antes de aportar: qué se va a hacer, quién lo hace, en cuánto tiempo" />
+        <span className="ayuda">Después de enviarlo vas a poder sumar planos y fotos desde Detalle e imágenes.</span>
+      </label>
+      <label className="campo">
+        A quiénes beneficia (opcional)
+        <textarea name="beneficia" rows={2} maxLength={600} placeholder="Cuántas personas y qué cambia para ellas" />
       </label>
       <div>
         <h2 className="subtitulo" style={{ marginBottom: 8 }}>Etapas</h2>

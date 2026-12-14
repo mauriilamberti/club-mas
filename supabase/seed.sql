@@ -152,3 +152,31 @@ insert into beneficios (club_id, ofrece, titulo, detalle, nivel_minimo, vence) v
   (null, 'Ferretería Don Lucho', '10% de descuento en efectivo', 'En toda la ferretería, de lunes a sábado. No se suma a otras promociones.', 1, current_date + 90),
   (null, 'Panadería La Esquina', 'Una docena de facturas a mitad de precio', 'Los domingos a la mañana, una por credencial.', 2, null),
   (2, (select nombre from clubes where id = 2), 'Cuota de la escuelita bonificada el primer mes', 'Para una inscripción nueva en cualquier categoría.', 3, null);
+
+-- >>> ejemplos-0009
+-- Perfil y detalle de ejemplo (inventados). Solo completa lo que está vacío.
+update clubes set lema = 'El club del barrio, desde siempre.', color = '#0b74d1', fundacion = '1962',
+  objetivos = 'Que ningún chico del barrio se quede sin entrenar por no poder pagar. Este año queremos sumar una categoría femenina y poder entrenar de noche, cuando las familias salen de trabajar.',
+  ofrece = 'Escuelita de fútbol gratuita, merienda después de cada entrenamiento y el salón del club para cumpleaños y reuniones del barrio.'
+  where slug = 'gorriti' and lema = '';
+update clubes set lema = 'Donde empieza el juego.', color = '#b4232c', fundacion = '1978',
+  objetivos = 'Vestir a todas las categorías con la misma camiseta y que el club se reconozca en cada cancha.',
+  ofrece = 'Fútbol y básquet para chicos y chicas de 6 a 17 años, con profes del barrio.'
+  where slug = 'el-ceibo' and lema = '';
+update clubes set lema = 'Fútbol y hockey en Palpalá.', color = '#b83280', fundacion = '1985',
+  objetivos = 'Recuperar la cancha auxiliar para que las inferiores entrenen sin turnarse.',
+  ofrece = 'Cuatro categorías de inferiores, hockey femenino y un equipo de veteranos.'
+  where slug = 'los-lapachos' and lema = '';
+
+update proyectos set
+  detalle = E'La cancha de inferiores no tiene luz. En invierno oscurece a las seis y media, y las categorías más chicas entrenan una hora menos o directamente no entrenan.\n\nEl proyecto pone cuatro columnas de nueve metros con dos reflectores LED cada una, tablero propio y cableado subterráneo. La obra la hace un electricista matriculado y el club pone la mano de obra para el zanjeo.\n\nLo dividimos en dos etapas para no frenar los entrenamientos: primero las columnas y el tablero, después los reflectores y la conexión.',
+  beneficia = 'A 140 chicos y chicas de seis categorías, que pasan a entrenar tres veces por semana todo el año. Y al barrio, que gana una cancha iluminada para los torneos nocturnos.'
+  where slug = 'luces-gorriti' and detalle = '';
+
+insert into archivos (id, nombre, tipo, publico, contenido)
+select '00000000-0000-4000-8000-000000000011', 'plano-luces-gorriti.svg', 'image/svg+xml', true, convert_to('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" font-family="Arial,sans-serif"><rect width="800" height="600" fill="#fff"/><rect x="140" y="110" width="520" height="340" fill="#f4f6fa" stroke="#0b1628" stroke-width="3"/><path d="M400 110v340M140 200h70v160h-70M660 200h-70v160h70" fill="none" stroke="#0b1628" stroke-width="2"/><circle cx="400" cy="280" r="46" fill="none" stroke="#0b1628" stroke-width="2"/><g fill="#0b74d1"><circle cx="140" cy="110" r="13"/><circle cx="660" cy="110" r="13"/><circle cx="140" cy="450" r="13"/><circle cx="660" cy="450" r="13"/></g><g fill="none" stroke="#0b74d1" stroke-width="1.5" stroke-dasharray="6 5"><path d="M140 110 300 240M660 110 500 240M140 450 300 320M660 450 500 320"/><path d="M140 480H660"/></g><g fill="#0b1628" font-size="15"><text x="400" y="92" text-anchor="middle">60 m</text><text x="118" y="286" text-anchor="end">38 m</text><text x="400" y="502" text-anchor="middle">Cableado subterraneo a 60 cm</text><text x="160" y="96">C1</text><text x="622" y="96">C2</text><text x="160" y="478">C3</text><text x="622" y="478">C4</text></g><g font-size="14" fill="#4a5568"><text x="140" y="548">Columnas C1 a C4: 9 m de altura, 2 reflectores LED de 200 W cada una.</text><text x="140" y="570">Tablero junto a C3. Plano de ejemplo, sin escala.</text></g><text x="140" y="56" font-size="22" font-weight="700" fill="#0b1628">Iluminacion de la cancha de inferiores</text></svg>', 'UTF8')
+where not exists (select 1 from archivos where id = '00000000-0000-4000-8000-000000000011');
+insert into imagenes_proyecto (proyecto_id, archivo_id, tipo, pie)
+select p.id, '00000000-0000-4000-8000-000000000011', 'plano', 'Ubicación de las cuatro columnas y el cableado'
+from proyectos p where p.slug = 'luces-gorriti' and not exists (select 1 from imagenes_proyecto i where i.proyecto_id = p.id);
+-- <<< ejemplos-0009

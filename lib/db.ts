@@ -22,6 +22,7 @@ interface Motor {
 }
 
 const TABLAS = [
+  "imagenes_proyecto",
   "movimientos_comision",
   "historial",
   "beneficios",
@@ -42,7 +43,9 @@ const TABLAS = [
 ];
 
 // Migraciones posteriores al esquema inicial, con la consulta que dice si todavía falta aplicarla.
-const MIGRACIONES: [string, string][] = [
+// El tercer dato, si está, es el bloque de seed.sql con los ejemplos de esa migración: en una base que ya
+// tenía los datos de ejemplo se corre también, para que la demo publicada los muestre sin reiniciarla.
+const MIGRACIONES: [string, string, string?][] = [
   ["0002_panel_club_mas.sql", "to_regclass('public.propuestas_empresa') is null"],
   [
     "0003_empresas_en_proyecto.sql",
@@ -59,7 +62,15 @@ const MIGRACIONES: [string, string][] = [
     "0008_empresas_pago.sql",
     "not exists (select 1 from information_schema.columns where table_name = 'propuestas_empresa' and column_name = 'pagada_el')",
   ],
+  ["0009_detalle_perfil.sql", "to_regclass('public.imagenes_proyecto') is null", "ejemplos-0009"],
 ];
+
+function bloqueDeEjemplos(nombre: string) {
+  const seed = leerSql("seed.sql");
+  const desde = seed.indexOf(`-- >>> ${nombre}`);
+  const hasta = seed.indexOf(`-- <<< ${nombre}`);
+  return desde >= 0 && hasta > desde ? seed.slice(desde, hasta) : "";
+}
 
 const PLAZO_CONSULTA_MS = 8_000;
 const PLAZO_MIGRACION_MS = 60_000;
@@ -160,9 +171,12 @@ async function iniciar(): Promise<Motor> {
   const existe = await motor.consultar("select to_regclass('public.clubes') as tabla");
   if (!existe[0]?.tabla) await sembrar(motor);
   // Bases creadas antes de una migración: se les aplica lo que falte.
-  for (const [archivo, falta] of MIGRACIONES) {
+  for (const [archivo, falta, ejemplos] of MIGRACIONES) {
     const fila = await motor.consultar(`select (${falta}) as falta`);
-    if (fila[0]?.falta) await motor.ejecutar(leerSql("migrations", archivo));
+    if (!fila[0]?.falta) continue;
+    await motor.ejecutar(leerSql("migrations", archivo));
+    const bloque = ejemplos ? bloqueDeEjemplos(ejemplos) : "";
+    if (bloque) await motor.ejecutar(bloque);
   }
   return motor;
 }

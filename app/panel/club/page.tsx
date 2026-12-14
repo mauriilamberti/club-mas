@@ -4,7 +4,7 @@ import { MAXIMO_FOTOS_CLUB, clubPorId, fotosDeClub, notasDeClub } from "@/lib/da
 import { fechaLarga } from "@/lib/formato";
 import { exigirClub } from "@/lib/sesion";
 import { Formulario } from "@/components/formularios";
-import { Escudo } from "@/components/piezas";
+import { CamposPerfil } from "@/components/editores";
 
 /** Identidad del club: lo que se ve en su sección del sitio. */
 export default async function PanelClub({ searchParams }: { searchParams: Promise<{ guardado?: string }> }) {
@@ -16,39 +16,16 @@ export default async function PanelClub({ searchParams }: { searchParams: Promis
   return (
     <>
       <div>
-        <h1 className="titulo">Tu club<span className="punto">.</span></h1>
+        <h1 className="titulo">Tu perfil<span className="punto">.</span></h1>
         <p className="parrafo" style={{ marginTop: 6 }}>
-          Esto es lo que la gente ve en la sección del club.{" "}
-          <Link href={`/clubes/${club.slug}?ver=club`} className="enlace">Ver cómo queda</Link>
+          Esto es lo que la gente ve cuando entra a tu perfil.{" "}
+          <Link href={`/clubes/${club.slug}`} className="enlace">Ver cómo queda</Link>
         </p>
       </div>
       {guardado && <p className="nota fuerte">Guardado. Ya se ve en el sitio.</p>}
 
       <Formulario accion={guardarClub} enviar="Guardar">
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <Escudo id={club.escudoId} nombre={club.nombre} clase="grande" />
-          <label className="campo" style={{ flex: 1 }}>
-            Escudo
-            <input type="file" name="escudo" accept="image/png,image/jpeg,image/webp" />
-            <span className="ayuda">PNG con fondo transparente si lo tienen. Hasta 4 MB.</span>
-          </label>
-        </div>
-        <div className="dos">
-          <label className="campo">Barrio<input type="text" name="barrio" maxLength={60} defaultValue={club.barrio} /></label>
-          <label className="campo">Ciudad<input type="text" name="ciudad" maxLength={60} defaultValue={club.ciudad} /></label>
-        </div>
-        <label className="campo">
-          Quiénes somos
-          <textarea name="historia" rows={4} maxLength={800} defaultValue={club.historia} placeholder="Cuándo nació el club, de qué barrio es, qué representa" />
-        </label>
-        <label className="campo">
-          Quién lo conduce
-          <textarea name="conduccion" rows={2} maxLength={400} defaultValue={club.conduccion} placeholder="Presidente y comisión directiva, con nombre y cargo" />
-        </label>
-        <label className="campo">
-          Qué hacemos
-          <textarea name="actividades" rows={2} maxLength={400} defaultValue={club.actividades} placeholder="Disciplinas, categorías y cuántos chicos y chicas entrenan" />
-        </label>
+        <CamposPerfil club={club} />
       </Formulario>
 
       <section className="bloque">

@@ -1503,3 +1503,212 @@ a.club-chico {
   height: 1px;
   opacity: 0;
 }
+
+/* ── Galería e imagen en grande ── */
+.galeria {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr));
+  gap: 10px;
+}
+.galeria figure {
+  margin: 0;
+}
+.galeria button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: #dce3ee;
+  cursor: zoom-in;
+}
+.galeria button.plano {
+  background: #fff;
+  outline: 1px solid var(--linea);
+  outline-offset: -1px;
+}
+.galeria img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.galeria .plano img {
+  object-fit: contain;
+}
+.galeria-marca {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  background: var(--marino);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.galeria figcaption {
+  font-size: 13px;
+  color: var(--texto-2);
+  margin-top: 6px;
+}
+.visor {
+  border: 0;
+  padding: 0;
+  margin: auto;
+  max-width: min(1100px, 96vw);
+  max-height: 94dvh;
+  background: #fff;
+  color: var(--marino);
+}
+.visor::backdrop {
+  background: rgba(11, 22, 40, 0.85);
+}
+.visor-cuerpo img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(94dvh - 56px);
+  margin: 0 auto;
+  object-fit: contain;
+}
+.visor-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px 6px 16px;
+  font-size: 14px;
+}
+.visor-botones {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--texto-2);
+}
+.visor-botones button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  color: var(--marino);
+  cursor: pointer;
+}
+.texto-largo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+/* ── Detalle del proyecto ── */
+.detalle-proyecto {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  scroll-margin-top: 80px;
+}
+.ficha-entidad {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0 14px 14px;
+  border-left: 4px solid var(--acento, var(--marino));
+  text-decoration: none;
+  color: var(--marino);
+}
+.ficha-entidad > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ficha-entidad b {
+  font-size: 17px;
+  font-weight: 700;
+}
+.ficha-entidad .enlace {
+  font-size: 14px;
+  margin-top: 2px;
+}
+
+/* ── Perfil de la entidad ── */
+.perfil {
+  gap: 30px;
+}
+.perfil-cabeza {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.perfil-portada {
+  height: clamp(130px, 30vw, 260px);
+  margin: 0 calc(var(--borde-pagina) * -1);
+  background: var(--acento);
+  overflow: hidden;
+}
+.perfil-portada.lisa {
+  height: clamp(84px, 16vw, 130px);
+}
+.perfil-portada img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.perfil-identidad {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  margin-top: -34px;
+}
+.perfil-escudo {
+  flex: none;
+  display: flex;
+  padding: 8px;
+  background: #fff;
+  border-radius: 16px;
+}
+.perfil-identidad .titulo {
+  font-size: clamp(24px, 5vw, 34px);
+}
+.perfil-lema {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--texto-2);
+  margin-top: 2px;
+}
+.perfil-redes {
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.perfil-redes a {
+  color: var(--marino);
+  text-underline-offset: 3px;
+}
+.perfil-rotulo {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding-bottom: 4px;
+  border-bottom: 3px solid var(--acento);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+.perfil-secciones {
+  display: grid;
+  gap: 26px;
+  scroll-margin-top: 80px;
+}
+@media (min-width: 820px) {
+  .perfil-secciones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 44px;
+  }
+}

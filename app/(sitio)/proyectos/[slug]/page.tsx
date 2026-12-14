@@ -2,7 +2,8 @@ import { CompartirHistorias } from "@/components/compartir";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { empresasDeProyecto, esVisible, etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
+import { clubPorId, empresasDeProyecto, esVisible, etapasDeProyecto, imagenesDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
+import { Galeria, TextoLargo } from "@/components/galeria";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
@@ -34,7 +35,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PaginaProyecto({ params }: Props) {
   const p = await cargar((await params).slug);
   if (!p) notFound();
-  const [etapas, aportantes, empresas] = await Promise.all([etapasDeProyecto(p.id), muro(p.id), empresasDeProyecto(p.id)]);
+  const [etapas, aportantes, empresas, imagenes, club] = await Promise.all([
+    etapasDeProyecto(p.id),
+    muro(p.id),
+    empresasDeProyecto(p.id),
+    imagenesDeProyecto(p.id),
+    clubPorId(p.clubId),
+  ]);
   const ig = empresas.igualacion;
 
   return (
@@ -42,7 +49,7 @@ export default async function PaginaProyecto({ params }: Props) {
       <div className="proyecto entra">
         <div className="arriba">
           <div>
-            <Link href={`/clubes/${p.clubSlug}?ver=club`} className="club-chico">
+            <Link href={`/clubes/${p.clubSlug}`} className="club-chico">
               <Escudo id={p.clubEscudoId} nombre={p.clubNombre} clase="mini" />
               {p.clubNombre}
             </Link>
@@ -133,6 +140,43 @@ export default async function PaginaProyecto({ params }: Props) {
             <p className="parrafo" style={{ marginTop: 4 }}>{p.descripcion}</p>
             <p className="chico fuerte" style={{ marginTop: 8 }}>Presupuesto revisado por Club + antes de publicar.</p>
           </div>
+
+          {(p.detalle || p.beneficia || imagenes.length > 0) && (
+            <div id="detalle" className="detalle-proyecto">
+              {p.detalle && (
+                <div>
+                  <h2 className="subtitulo" style={{ marginBottom: 4 }}>El proyecto completo</h2>
+                  <TextoLargo texto={p.detalle} />
+                </div>
+              )}
+              {p.beneficia && (
+                <div>
+                  <h2 className="subtitulo" style={{ marginBottom: 4 }}>A quiénes beneficia</h2>
+                  <p className="parrafo">{p.beneficia}</p>
+                </div>
+              )}
+              {imagenes.length > 0 && (
+                <div>
+                  <h2 className="subtitulo" style={{ marginBottom: 8 }}>Planos e imágenes</h2>
+                  <Galeria imagenes={imagenes} nombre={p.titulo} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {club && (
+            <div>
+              <h2 className="subtitulo" style={{ marginBottom: 8 }}>Quién lo lleva adelante</h2>
+              <Link href={`/clubes/${club.slug}`} className="ficha-entidad" style={club.color ? ({ "--acento": club.color } as React.CSSProperties) : undefined}>
+                <Escudo id={club.escudoId} nombre={club.nombre} clase="grande" />
+                <span>
+                  <b>{club.nombre}</b>
+                  {(club.lema || club.historia) && <span className="chico">{club.lema || club.historia.slice(0, 110)}</span>}
+                  <span className="enlace">Ver su perfil</span>
+                </span>
+              </Link>
+            </div>
+          )}
 
           <div>
             <h2 className="subtitulo" style={{ marginBottom: 8 }}>Etapas</h2>
