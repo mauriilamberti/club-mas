@@ -19,10 +19,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <NavPanel
         enlaces={[
           ["/admin", "Tablero"],
-          ["/admin/clubes", "Clubes"],
+          ["/admin/proyectos", "Proyectos"],
           ["/admin/aportes", "Aportes"],
+          ["/admin/clubes", "Clubes"],
+          ["/admin/comisiones", "Comisiones"],
           ["/admin/empresas", "Empresas"],
           ["/admin/socios", "Socios"],
+          ["/admin/equipo", "Equipo"],
+          ["/admin/datos", "Datos"],
+          ["/admin/historial", "Historial"],
           ["/admin/correos", "Correos"],
         ]}
       />

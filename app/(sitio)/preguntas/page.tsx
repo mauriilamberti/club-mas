@@ -11,7 +11,7 @@ const preguntas = [
   ["¿Recibo un comprobante?", "Te llega una constancia por correo. Por ahora los aportes no dan certificado para deducir impuestos."],
   ["Transferí y no aparece mi aporte", "Las transferencias quedan pendientes hasta que el club confirma que recibió la plata. Recién ahí suman a la barra."],
   ["¿Qué pasa si no se llega a la meta?", "Cada etapa tiene un plazo de 30 días. Si vence sin llegar a la meta, el club compra lo que alcance con lo recaudado y lo rinde igual, con resumen de la compra y fotos."],
-  ["¿Puedo pedir que me devuelvan el aporte?", "Los aportes son voluntarios y no tienen devolución, porque el club los usa para la compra de la etapa. Si hubo un error en el pago, por ejemplo un monto equivocado o un cobro duplicado, escribinos y lo resolvemos con el club."],
+  ["¿Puedo pedir que me devuelvan el aporte?", "Los aportes son voluntarios y no tienen devolución, porque el club los usa para la compra de la etapa. La única excepción es un error en el pago, por ejemplo un monto equivocado o un cobro duplicado: si nos avisás dentro de las 48 horas, se devuelve."],
   ["¿Qué pasa si el club no rinde?", "No se le abre la etapa siguiente y el proyecto queda marcado como pendiente de rendición a la vista de todos. Club + puede dar de baja al club de la plataforma."],
   ["¿Quién elige los proyectos?", "Los propone cada club. Antes de publicarlos, Club + revisa que el presupuesto tenga una cotización que lo respalde."],
   ["¿Qué es Club + Socios?", "Es el reconocimiento para quienes ya aportaron. Con tu primer aporte confirmado sos parte: entrás con tu correo, sin clave, y tenés una credencial para usar los beneficios que ofrecen los clubes y los comercios que acompañan. No tiene costo, no hay sorteos ni premios en plata."],

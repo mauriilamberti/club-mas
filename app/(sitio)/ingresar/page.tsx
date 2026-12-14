@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { accionIngresar, ingresarDemo } from "@/app/acciones";
 import { CLAVE_DEMO, MODO_DEMO } from "@/lib/config";
@@ -9,6 +10,7 @@ export const metadata = { title: "Ingresar" };
 const accesos = [
   ["gorriti@clubmas.demo", "Entrar como Club Gorriti", "Panel del club: aportes, transferencias por confirmar, rendición y compartir."],
   ["lapachos@clubmas.demo", "Entrar como Los Lapachos", "Un club que ya rindió su primera etapa."],
+  ["deportista@clubmas.demo", "Entrar como deportista", "Una ciclista independiente que junta para viajar a un campeonato."],
   ["equipo@clubmas.demo", "Entrar como equipo de Club +", "Revisión de proyectos y rendiciones, comisiones y correos."],
 ];
 
@@ -34,6 +36,7 @@ export default async function Ingresar() {
           <input type="password" name="clave" autoComplete="current-password" required />
         </label>
       </Formulario>
+      <p className="chico" style={{ textAlign: "center" }}><Link href="/recuperar" className="enlace">Olvidé mi clave</Link></p>
 
       {MODO_DEMO && (
         <div className="bloque azul-b">

@@ -1,6 +1,6 @@
 import { MONTO_MINIMO } from "@/lib/config";
 import { cargarAporteManual, confirmarTransferencia, rechazarTransferencia } from "@/app/acciones";
-import { aportesDeEtapa, nombreMedio } from "@/lib/datos";
+import { aportesDeProyectoActivo, nombreMedio } from "@/lib/datos";
 import { hace, pesos } from "@/lib/formato";
 import { Formulario } from "@/components/formularios";
 import { Actualizar } from "@/components/panel";
@@ -9,9 +9,10 @@ import { contextoPanel } from "../comun";
 export default async function Aportes() {
   const { activo: p } = await contextoPanel();
   if (!p) return <p className="parrafo">Cuando el proyecto esté publicado vas a ver acá los aportes.</p>;
+  // Con la etapa completa, lo que entra ya es de la etapa siguiente: se muestra junto.
   const [pendientes, confirmados] = await Promise.all([
-    aportesDeEtapa(p.etapaId, "pendiente"),
-    aportesDeEtapa(p.etapaId, "confirmado"),
+    aportesDeProyectoActivo(p, "pendiente"),
+    aportesDeProyectoActivo(p, "confirmado"),
   ]);
 
   return (
@@ -38,6 +39,7 @@ export default async function Aportes() {
               </p>
               <form className="dos">
                 <input type="hidden" name="id" value={a.id} />
+                <input type="text" name="motivo" maxLength={200} className="suelto" style={{ gridColumn: "1 / -1" }} aria-label="Motivo si no llegó" placeholder="Si no llegó, contale por qué (le llega por correo)" />
                 <button formAction={confirmarTransferencia} className="boton chico-b">Llegó, confirmar</button>
                 <button formAction={rechazarTransferencia} className="boton secundario chico-b">No llegó</button>
               </form>
@@ -46,10 +48,11 @@ export default async function Aportes() {
         </section>
       )}
 
-      {p.etapaEstado === "en_curso" && (
+      {(p.etapaEstado === "en_curso" || p.adelanta) && (
         <details>
           <summary className="boton secundario ancho" style={{ listStyle: "none" }}>Cargar un aporte en efectivo o transferencia</summary>
           <div className="bloque" style={{ marginTop: 14, paddingTop: 14 }}>
+            {p.adelanta && <p className="chico">La etapa {p.etapaNumero} ya está completa: este aporte suma a la etapa {p.etapaNumero + 1}.</p>}
             <Formulario accion={cargarAporteManual} enviar="Guardar aporte">
               <input type="hidden" name="proyecto" value={p.id} />
               <div className="dos">

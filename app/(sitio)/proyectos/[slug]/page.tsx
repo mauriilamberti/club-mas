@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { empresasDeProyecto, etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
+import { empresasDeProyecto, esVisible, etapasDeProyecto, muro, proyectoPorSlug } from "@/lib/datos";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
 import { Copiar } from "@/components/formularios";
-import { nombreNivel, urlBase } from "@/lib/config";
+import { esDeportista, nombreNivel, TIPOS_ENTIDAD, urlBase } from "@/lib/config";
 import { escenaDe } from "@/components/escenas";
 import { Escudo, Frase, Tilde, etapaTexto, fraseTexto, plazoTexto } from "@/components/piezas";
 
@@ -15,7 +15,7 @@ type Props = { params: Promise<{ slug: string }> };
 async function cargar(slug: string) {
   const p = await proyectoPorSlug(slug);
   // Los proyectos en revisión o borrador no son públicos.
-  return p && (p.estado === "publicado" || p.estado === "finalizado") ? p : null;
+  return p && esVisible(p.estado) && !p.clubSuspendido ? p : null;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -50,6 +50,20 @@ export default async function PaginaProyecto({ params }: Props) {
               <Frase p={p} />
             </h1>
             <p className="parrafo" style={{ marginTop: 10 }}>{p.titulo}</p>
+            {esDeportista(p.clubTipo) && (
+              <p className="chico" style={{ marginTop: 6 }}>
+                {TIPOS_ENTIDAD[p.clubTipo]}{p.clubDisciplina ? ` · ${p.clubDisciplina}` : ""}
+                {p.clubAval ? ` · Con el aval de ${p.clubAval}` : ""}
+              </p>
+            )}
+            {p.competencia && (
+              <p className="nota" style={{ marginTop: 10 }}>
+                <b className="fuerte">Para competir en {p.competencia}</b>
+                {p.competenciaLugar ? `, en ${p.competenciaLugar}` : ""}
+                {p.competenciaFecha ? `, el ${fechaLarga(p.competenciaFecha)}` : ""}.
+                {p.competenciaNota ? ` Cambió la competencia: ${p.competenciaNota} Lo recaudado se usa para esta.` : ""}
+              </p>
+            )}
             {empresas.patrocinador && (
               <p className="patrocina">Proyecto patrocinado por <b>{empresas.patrocinador}</b></p>
             )}
@@ -82,7 +96,7 @@ export default async function PaginaProyecto({ params }: Props) {
               <span>{p.aportes} aportes</span>
             </div>
           </div>
-          {ig && p.abierta && ig.igualado < ig.tope && (
+          {ig && !ig.cerrada && p.abierta && ig.igualado < ig.tope && (
             <div className="iguala">
               <p className="iguala-titulo">Tu aporte vale doble<span className="mas" aria-hidden="true"> +</span></p>
               <p>
@@ -92,8 +106,19 @@ export default async function PaginaProyecto({ params }: Props) {
               <p className="iguala-chico">Lo igualado se suma a la barra cuando la empresa transfiere y el club lo confirma.</p>
             </div>
           )}
-          {ig && (!p.abierta || ig.igualado >= ig.tope) && (
+          {ig && (ig.cerrada || !p.abierta || ig.igualado >= ig.tope) && (
             <p className="nota"><b className="fuerte">{ig.nombre}</b> igualó {pesos(ig.igualado)} de los aportes de la gente.</p>
+          )}
+          {p.rendicionAtrasada && esPublicoActivo(p.estado) && (
+            <p className="error">
+              El club tenía hasta el {fechaLarga(p.rendirHasta)} para rendir esta etapa y todavía no lo hizo. Club + le está reclamando la rendición.
+            </p>
+          )}
+          {p.adelanta && p.abierta && (
+            <p className="nota">
+              La etapa {p.etapaNumero} ya llegó a la meta y el club está comprando. Lo que aportes ahora suma a la etapa {p.etapaNumero + 1}
+              {p.adelantado > 0 ? `, que ya lleva ${pesos(p.adelantado)}.` : "."}
+            </p>
           )}
           {p.abierta ? (
             <AporteRapido slug={p.slug} />
@@ -181,9 +206,16 @@ export default async function PaginaProyecto({ params }: Props) {
   );
 }
 
-function mensajeCerrado(p: { estado: string; completa: boolean; vencida: boolean }) {
+function esPublicoActivo(estado: string) {
+  return estado === "publicado" || estado === "pausado";
+}
+
+function mensajeCerrado(p: { estado: string; completa: boolean; vencida: boolean; observaciones: string }) {
+  if (p.estado === "pausado") return `Este proyecto está en pausa y por ahora no recibe aportes.${p.observaciones ? ` ${p.observaciones}` : ""}`;
+  if (p.estado === "cancelado")
+    return `Este proyecto fue cancelado y ya no recibe aportes.${p.observaciones ? ` ${p.observaciones}` : ""} Lo que se juntó hasta acá se rinde igual, con resumen de la compra y fotos.`;
   if (p.estado === "finalizado") return "Este proyecto terminó. Podés ver la rendición de cada etapa más abajo.";
-  if (p.completa) return "La etapa está completa. El club está comprando y preparando la rendición; cuando Club + la apruebe se abre la etapa siguiente.";
+  if (p.completa) return "La última etapa está completa y el proyecto ya no recibe aportes. El club está comprando y preparando la rendición.";
   if (p.vencida) return "El plazo de esta etapa terminó. El club compra lo que alcance con lo recaudado y lo rinde igual.";
   return "Este proyecto no está recibiendo aportes en este momento.";
 }

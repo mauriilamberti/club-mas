@@ -1,17 +1,18 @@
+import Link from "next/link";
 import { ESTADOS_APORTE, buscarAportes, clubesAdmin, nombreMedio } from "@/lib/datos";
 import { fechaCorta, pesos } from "@/lib/formato";
 
-type Filtros = { q?: string; estado?: string; club?: string };
+type Filtros = { q?: string; estado?: string; club?: string; medio?: string };
 
 export default async function Aportes({ searchParams }: { searchParams: Promise<Filtros> }) {
   const f = await searchParams;
   const LIMITE = 100;
   const [aportes, clubes] = await Promise.all([
-    buscarAportes({ q: f.q, estado: f.estado, clubId: Number(f.club) || undefined }, LIMITE),
+    buscarAportes({ q: f.q, estado: f.estado, clubId: Number(f.club) || undefined, medio: f.medio }, LIMITE),
     clubesAdmin(),
   ]);
   const consulta = new URLSearchParams();
-  for (const k of ["q", "estado", "club"] as const) if (f[k]) consulta.set(k, f[k]!);
+  for (const k of ["q", "estado", "club", "medio"] as const) if (f[k]) consulta.set(k, f[k]!);
   const total = aportes.filter((a) => a.estado === "confirmado").reduce((s, a) => s + a.monto, 0);
 
   return (
@@ -30,6 +31,15 @@ export default async function Aportes({ searchParams }: { searchParams: Promise<
           </select>
         </label>
         <label className="campo">
+          Medio
+          <select name="medio" defaultValue={f.medio ?? ""}>
+            <option value="">Todos</option>
+            <option value="mercadopago">Mercado Pago</option>
+            <option value="transferencia">Transferencia</option>
+            <option value="efectivo">Efectivo</option>
+          </select>
+        </label>
+        <label className="campo">
           Club
           <select name="club" defaultValue={f.club ?? ""}>
             <option value="">Todos</option>
@@ -42,7 +52,7 @@ export default async function Aportes({ searchParams }: { searchParams: Promise<
 
       <p className="chico">
         {aportes.length === LIMITE ? `Se muestran los últimos ${LIMITE}; la descarga los trae todos.` : `${aportes.length} aportes.`}
-        {" "}Confirmados en esta lista: <b className="fuerte">{pesos(total)}</b>.
+        {" "}Confirmados en esta lista: <b className="fuerte">{pesos(total)}</b>. Tocá un nombre para confirmar, rechazar, anular o corregir ese aporte.
       </p>
 
       <div className="desplaza">
@@ -54,7 +64,7 @@ export default async function Aportes({ searchParams }: { searchParams: Promise<
             {aportes.map((a) => (
               <tr key={a.id}>
                 <td>{fechaCorta(a.creado_el)}</td>
-                <td><b className="fuerte">{a.nombre} {a.apellido}</b><br /><span className="gris">{a.email}</span></td>
+                <td><Link href={`/admin/aportes/${a.id}`} className="fuerte enlace">{a.nombre} {a.apellido}</Link><br /><span className="gris">{a.email}</span></td>
                 <td>{a.dni}</td>
                 <td>{a.club}<br /><span className="gris">{a.proyecto} · etapa {a.etapa}</span></td>
                 <td>{nombreMedio(a.medio)}</td>

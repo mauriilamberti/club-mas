@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { elegirDestacado, ligas, proyectosPublicados } from "@/lib/datos";
+import { deportistas, elegirDestacado, ligas, proyectosPublicados } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
 import { Barra, EscenaViva } from "@/components/avance";
 import { escenaDe } from "@/components/escenas";
 import { ClubChico, Flecha, Frase, TarjetaProyecto, etapaTexto, plazoTexto } from "@/components/piezas";
 
 export default async function Inicio() {
-  const [proyectos, listaLigas] = await Promise.all([proyectosPublicados(), ligas()]);
+  const [proyectos, listaLigas, listaDeportistas] = await Promise.all([proyectosPublicados(), ligas(), deportistas()]);
   const destacado = elegirDestacado(proyectos);
   const otros = proyectos.filter((p) => p.id !== destacado?.id);
 
@@ -73,6 +73,27 @@ export default async function Inicio() {
         </div>
         <p className="chico">Otras ligas y entidades deportivas de Jujuy se van a ir sumando.</p>
       </section>
+
+      {listaDeportistas.length > 0 && (
+        <section id="deportistas" className="bloque" style={{ marginTop: 24 }}>
+          <h2 className="rotulo">Deportistas independientes</h2>
+          <p className="parrafo">
+            Jujeños que compiten por su cuenta, solos o en pareja, y juntan para viajar a una competencia. Cada uno tiene la
+            identidad verificada por Club + y el aval de su federación, asociación o club.
+          </p>
+          <div>
+            {listaDeportistas.map((d) => (
+              <Link key={d.id} href={`/clubes/${d.slug}`} className="item-lista">
+                <span>
+                  <span className="nombre">{d.nombre}</span>
+                  <span className="chico">{[d.disciplina, d.ciudad].filter(Boolean).join(" · ")}</span>
+                </span>
+                <Flecha />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

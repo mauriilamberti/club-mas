@@ -32,11 +32,18 @@ import {
   crearPropuesta,
   crearUsuarioClub,
   definirClave,
+  faltaParaPublicar,
+  demasiadosIntentos,
+  demasiadasPropuestas,
 } from "@/lib/datos";
 import { enviarCorreo } from "@/lib/correo";
+import { avisarClub, avisarEquipo } from "@/lib/avisos";
+import { calcularSobrante } from "@/lib/datos";
 import { hashClave } from "@/lib/claves";
-import { activacionValida, enlaceActivacion } from "@/lib/invitaciones";
-import { MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO } from "@/lib/config";
+import { activacionValida, enlaceActivacion, enlaceRecuperacion, recuperacionValida } from "@/lib/invitaciones";
+import { avisarDevolucion, cambiarClave, claveActual, devolverRendicion, miembroParaRecuperar, registrar } from "@/lib/control";
+import { DIAS_MINIMOS_A_COMPETENCIA, esDeportista, MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO, TIPOS_ENTIDAD } from "@/lib/config";
+import type { TipoEntidad } from "@/lib/config";
 import { pesos } from "@/lib/formato";
 import { crearPreferencia, mercadoPagoActivo } from "@/lib/mercadopago";
 import { abrirSesion, exigirAdmin, exigirClub, ingresar, miembroActual, salir } from "@/lib/sesion";
@@ -48,6 +55,7 @@ import {
   crearBeneficio,
   enlaceSocio,
   socioPorEmail,
+  resolverBeneficio,
 } from "@/lib/socios";
 import { ESCENAS } from "@/components/escenas";
 
@@ -77,9 +85,11 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
   if (!nombre || !apellido) return { error: "Completá tu nombre y apellido." };
   if (dni.length < 7 || dni.length > 8) return { error: "Revisá el DNI: tiene que tener 7 u 8 números." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadosIntentos(email, dni))
+    return { error: "Hiciste varios intentos seguidos sin terminar el pago. Esperá un rato y probá de nuevo, o escribinos." };
 
   const id = await crearAporte({
-    etapaId: proyecto.etapaId,
+    etapaId: proyecto.etapaAportesId,
     monto,
     nombre: nombre.slice(0, 60),
     apellido: apellido.slice(0, 60),
@@ -177,14 +187,14 @@ export async function confirmarTransferencia(f: FormData) {
 export async function rechazarTransferencia(f: FormData) {
   const m = await exigirClub();
   const aporte = await aporteDelClub(texto(f, "id"), m.clubId);
-  if (aporte) await rechazarAporte(aporte.id, m.id);
+  if (aporte) await rechazarAporte(aporte.id, m.id, texto(f, "motivo").slice(0, 200));
   redirect("/panel/aportes");
 }
 
 export async function cargarAporteManual(_: Estado, f: FormData): Promise<Estado> {
   const m = await exigirClub();
   const proyecto = (await proyectosDeClub(m.clubId)).find((p) => p.id === Number(texto(f, "proyecto")));
-  if (!proyecto || proyecto.estado !== "publicado" || proyecto.etapaEstado !== "en_curso")
+  if (!proyecto || proyecto.estado !== "publicado" || (proyecto.etapaEstado !== "en_curso" && !proyecto.adelanta))
     return { error: "No hay una etapa en curso para cargar aportes." };
   const monto = entero(texto(f, "monto"));
   const nombre = texto(f, "nombre");
@@ -200,7 +210,7 @@ export async function cargarAporteManual(_: Estado, f: FormData): Promise<Estado
     return { error: (error as Error).message };
   }
   const id = await crearAporte({
-    etapaId: proyecto.etapaId,
+    etapaId: proyecto.etapaAportesId,
     monto,
     nombre: nombre.slice(0, 60),
     apellido: empresa ? "" : texto(f, "apellido").slice(0, 60),
@@ -236,7 +246,22 @@ export async function enviarProyecto(_: Estado, f: FormData): Promise<Estado> {
   if (etapas.some((e) => !e.titulo || e.presupuesto < 10000))
     return { error: "Cada etapa necesita qué se compra y un presupuesto de al menos $10.000." };
 
+  // Un deportista junta para una competencia concreta: hace falta saber cuál y cuándo.
+  const entidad = await clubPorId(m.clubId);
+  const competencia = texto(f, "competencia").slice(0, 100);
+  const competenciaFecha = texto(f, "competencia_fecha");
+  if (entidad && esDeportista(entidad.tipo)) {
+    if (!competencia) return { error: "Contá para qué competencia es la plata." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(competenciaFecha)) return { error: "Completá la fecha de la competencia." };
+    const dias = Math.round((new Date(competenciaFecha).getTime() - Date.now()) / 86400000);
+    if (dias < DIAS_MINIMOS_A_COMPETENCIA)
+      return { error: `La competencia tiene que ser al menos dentro de ${DIAS_MINIMOS_A_COMPETENCIA} días, para que haya tiempo de juntar.` };
+  }
+
   await crearProyecto(m.clubId, m.id, {
+    competencia: entidad && esDeportista(entidad.tipo) ? competencia : "",
+    competenciaFecha: entidad && esDeportista(entidad.tipo) ? competenciaFecha : null,
+    competenciaLugar: entidad && esDeportista(entidad.tipo) ? texto(f, "competencia_lugar").slice(0, 80) : "",
     titulo: titulo.slice(0, 80),
     necesidad: necesidad.slice(0, 50),
     descripcion: descripcion.slice(0, 600),
@@ -251,6 +276,10 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
   if (!proyecto) return { error: "No encontramos el proyecto." };
   const etapa = (await etapasDeProyecto(proyecto.id)).find((e) => e.id === Number(texto(f, "etapa")));
   if (!etapa || etapa.rendicion === "aprobada") return { error: "Esta etapa no se puede rendir." };
+  const lista =
+    etapa.id === proyecto.etapaId &&
+    (etapa.estado === "completa" || (etapa.estado === "en_curso" && (proyecto.vencida || proyecto.estado === "cancelado")));
+  if (!lista) return { error: "La etapa todavía está juntando plata. Se rinde cuando llega a la meta o vence el plazo." };
 
   const proveedor = texto(f, "proveedor");
   const montoGastado = entero(texto(f, "monto"));
@@ -258,6 +287,11 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
   if (!proveedor) return { error: "Completá el proveedor." };
   if (montoGastado <= 0) return { error: "Completá el monto gastado." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaCompra)) return { error: "Completá la fecha de compra." };
+  // Sin etapa siguiente, lo que sobra queda en el club: tiene que decir en qué lo va a usar.
+  const hayOtra = proyecto.estado !== "cancelado" && etapa.numero < proyecto.etapasTotal;
+  const destinoSobrante = texto(f, "destino").slice(0, 300);
+  if (!hayOtra && calcularSobrante(etapa.recaudado, montoGastado, etapa.arrastre) > 0 && !destinoSobrante)
+    return { error: "Va a sobrar plata y no hay otra etapa: contá en qué la va a usar el club." };
 
   try {
     await enviarRendicion(etapa.id, m.id, {
@@ -268,6 +302,7 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
       facturaId: await guardarArchivo(f.get("factura"), false),
       fotoAntesId: await guardarArchivo(f.get("foto_antes"), true),
       fotoDespuesId: await guardarArchivo(f.get("foto_despues"), true),
+      destinoSobrante: hayOtra ? "" : destinoSobrante,
     });
   } catch (error) {
     return { error: (error as Error).message };
@@ -327,22 +362,53 @@ export async function publicarNota(_: Estado, f: FormData): Promise<Estado> {
 // ───────────────────────── Panel de Club + ─────────────────────────
 
 export async function accionPublicar(f: FormData) {
-  await exigirAdmin();
+  const m = await exigirAdmin();
   const escena = texto(f, "escena");
+  const bloqueo = await faltaParaPublicar(Number(texto(f, "id")));
+  if (bloqueo) redirect(`/admin?bloqueo=${encodeURIComponent(bloqueo)}`);
   await publicarProyecto(Number(texto(f, "id")), escena in ESCENAS ? escena : "generica");
+  await registrar(m, "Publicó un proyecto", texto(f, "titulo"));
   redirect("/admin");
 }
 
 export async function accionDevolver(f: FormData) {
-  await exigirAdmin();
-  await devolverProyecto(Number(texto(f, "id")));
+  const m = await exigirAdmin();
+  const id = Number(texto(f, "id"));
+  const observaciones = texto(f, "observaciones").slice(0, 600);
+  await devolverProyecto(id, observaciones);
+  await avisarDevolucion(id, texto(f, "titulo"), observaciones);
+  await registrar(m, "Devolvió un proyecto al club", `${texto(f, "titulo")}${observaciones ? `: ${observaciones}` : ""}`);
   redirect("/admin");
 }
 
 export async function accionAprobarRendicion(f: FormData) {
-  await exigirAdmin();
+  const m = await exigirAdmin();
   await aprobarRendicion(Number(texto(f, "id")));
+  await registrar(m, "Aprobó una rendición", texto(f, "titulo"));
   redirect("/admin");
+}
+
+export async function accionDevolverRendicion(f: FormData) {
+  const m = await exigirAdmin();
+  const observaciones = texto(f, "observaciones").slice(0, 600);
+  if (!observaciones) redirect("/admin?falta=observaciones");
+  const r = await devolverRendicion(Number(texto(f, "id")), observaciones);
+  if (r) await registrar(m, "Pidió correcciones en una rendición", `${r.titulo}, etapa ${r.numero}: ${observaciones}`);
+  redirect("/admin");
+}
+
+/** Olvidé mi clave: la respuesta es la misma exista o no la cuenta. */
+export async function accionRecuperar(_: Estado, f: FormData): Promise<Estado> {
+  const email = texto(f, "email").toLowerCase().slice(0, 120);
+  if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  const m = await miembroParaRecuperar(email);
+  if (m)
+    await enviarCorreo(
+      email,
+      "Elegí una clave nueva para Club +",
+      `Hola ${m.nombre}:\n\nCon este enlace elegís una clave nueva. Vale una hora y sirve una sola vez.\n\n${enlaceRecuperacion(m.id, m.clave_hash)}\n\nSi no lo pediste vos, no hace falta que hagas nada: tu clave sigue igual.`,
+    );
+  redirect("/recuperar?enviado=1");
 }
 
 export async function accionReiniciar() {
@@ -367,11 +433,15 @@ export async function accionCrearClub(_: Estado, f: FormData): Promise<Estado> {
   await exigirAdmin();
   const nombre = texto(f, "nombre").slice(0, 80);
   if (nombre.length < 3) return { error: "Escribí el nombre de la entidad." };
+  const tipo = texto(f, "tipo") || "club";
+  if (esDeportista(tipo) && !texto(f, "disciplina")) return { error: "Escribí la disciplina del deportista." };
   await crearClub({
     nombre,
     ligaId: Number(texto(f, "liga")) || null,
     barrio: texto(f, "barrio").slice(0, 60),
     ciudad: texto(f, "ciudad").slice(0, 60),
+    tipo: tipo in TIPOS_ENTIDAD ? (tipo as TipoEntidad) : "club",
+    disciplina: texto(f, "disciplina").slice(0, 60),
   });
   redirect("/admin/clubes?ok=club");
 }
@@ -397,15 +467,25 @@ export async function accionInvitar(_: Estado, f: FormData): Promise<Estado> {
 /** La persona invitada elige su clave y entra al panel. */
 export async function accionActivar(_: Estado, f: FormData): Promise<Estado> {
   const m = texto(f, "m");
+  const clave = String(f.get("clave") ?? "");
+  if (texto(f, "r")) {
+    const actual = /^\d+$/.test(m) ? await claveActual(Number(m)) : null;
+    if (!actual || !recuperacionValida(m, texto(f, "v"), texto(f, "f"), actual.clave_hash))
+      return { error: "El enlace venció o ya se usó. Pedí uno nuevo desde Ingresar." };
+    if (clave.length < 8) return { error: "La clave tiene que tener al menos 8 caracteres." };
+    if (clave !== String(f.get("clave2") ?? "")) return { error: "Las dos claves no coinciden." };
+    await cambiarClave(Number(m), hashClave(clave));
+    await abrirSesion(Number(m));
+    redirect(actual.rol === "admin" ? "/admin" : "/panel");
+  }
   if (!activacionValida(m, texto(f, "v"), texto(f, "f")))
     return { error: "El enlace venció o no es válido. Pedile uno nuevo al equipo de Club +." };
-  const clave = String(f.get("clave") ?? "");
   if (clave.length < 8) return { error: "La clave tiene que tener al menos 8 caracteres." };
   if (clave !== String(f.get("clave2") ?? "")) return { error: "Las dos claves no coinciden." };
   if (!(await definirClave(Number(m), hashClave(clave))))
     return { error: "Esta cuenta ya tiene clave. Entrá desde Ingresar." };
   await abrirSesion(Number(m));
-  redirect("/panel");
+  redirect((await claveActual(Number(m)))?.rol === "admin" ? "/admin" : "/panel");
 }
 
 // ───────────────────────── Empresas ─────────────────────────
@@ -423,6 +503,8 @@ export async function enviarPropuesta(_: Estado, f: FormData): Promise<Estado> {
   if (!nombreVisible) return { error: "Escribí el nombre de la empresa." };
   if (!contacto) return { error: "Decinos con quién hablar." };
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadasPropuestas(proyecto.id, email))
+    return { error: "Ya recibimos varias propuestas hoy. Si necesitás mandar otra, escribinos por correo." };
   await crearPropuesta(proyecto.id, {
     tipo,
     monto,
@@ -546,8 +628,12 @@ export async function accionBeneficioClub(_: Estado, f: FormData): Promise<Estad
   const m = await exigirClub();
   const d = datosBeneficio(f);
   if ("error" in d) return d;
-  await crearBeneficio({ ...d, clubId: m.clubId, ofrece: m.clubNombre, miembroId: m.id });
-  redirect("/panel/beneficios");
+  await crearBeneficio({ ...d, clubId: m.clubId, ofrece: m.clubNombre, miembroId: m.id, pendiente: true });
+  await avisarEquipo(
+    `Beneficio para aprobar: ${d.titulo}`,
+    `${m.clubNombre} cargó un beneficio para Club + Socios: "${d.titulo}". No se publica hasta que lo apruebes en Socios.`,
+  );
+  redirect("/panel/beneficios?enviado=1");
 }
 
 export async function accionActivarBeneficio(f: FormData) {
@@ -557,6 +643,25 @@ export async function accionActivarBeneficio(f: FormData) {
   if (m.rol === "admin") await activarBeneficio(id, activo);
   else await activarBeneficio(id, activo, m.clubId);
   redirect(m.rol === "admin" ? "/admin/socios" : "/panel/beneficios");
+}
+
+/** Club + aprueba o rechaza un beneficio cargado por un club. */
+export async function accionResolverBeneficio(f: FormData) {
+  const m = await exigirAdmin();
+  const aprobar = texto(f, "aprobar") === "1";
+  const b = await resolverBeneficio(Number(texto(f, "id")), aprobar);
+  if (b) {
+    await registrar(m, aprobar ? "Aprobó un beneficio" : "Rechazó un beneficio", b.titulo);
+    if (b.clubId)
+      await avisarClub(
+        b.clubId,
+        aprobar ? `Tu beneficio "${b.titulo}" ya está publicado` : `Tu beneficio "${b.titulo}" no se publicó`,
+        aprobar
+          ? `Club + aprobó "${b.titulo}". Ya lo ven las personas de Club + Socios.`
+          : `Club + revisó "${b.titulo}" y no lo publicó. Podés cargarlo de nuevo con los cambios, o escribirnos.`,
+      );
+  }
+  redirect("/admin/socios");
 }
 
 async function miembroDePanel() {

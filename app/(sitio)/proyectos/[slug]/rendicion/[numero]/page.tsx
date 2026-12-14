@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { etapasDeProyecto, proyectoPorSlug, rendicionDeEtapa } from "@/lib/datos";
-import { COMISION } from "@/lib/config";
+import { COMISION, comisionDe } from "@/lib/config";
 import { fechaLarga, pesos } from "@/lib/formato";
 
 export const metadata = { title: "Rendición" };
@@ -17,7 +17,7 @@ export default async function PaginaRendicion({ params }: Props) {
   const r = etapa ? await rendicionDeEtapa(etapa.id) : null;
   // La rendición es pública recién cuando Club + la aprobó.
   if (!etapa || !r || r.estado !== "aprobada") notFound();
-  const comision = Math.round(r.recaudado * COMISION);
+  const comision = comisionDe(r.recaudado, etapa.arrastre);
   const llego = r.recaudado >= etapa.meta;
   const siguiente = etapas.find((e) => e.numero === etapa.numero + 1);
 
@@ -47,6 +47,11 @@ export default async function PaginaRendicion({ params }: Props) {
             <b>{pesos(r.sobrante)}</b>
           </div>
         </div>
+        {!siguiente && r.sobrante > 0 && (
+          <p className="chico">
+            El sobrante queda en el club.{r.destinoSobrante ? ` El club declaró que lo va a usar para: ${r.destinoSobrante}` : ""}
+          </p>
+        )}
       </div>
 
       <div className="bloque">

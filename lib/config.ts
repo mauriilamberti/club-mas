@@ -7,10 +7,30 @@ export const MONTO_MINIMO = 1000;
 export const MONTO_MAXIMO = 5_000_000;
 
 /** Cada etapa dura esta cantidad de días desde que se abre. */
+/** Días que tiene el club para rendir una etapa desde que cerró. */
+export const DIAS_PARA_RENDIR = 30;
+/** Para extender el plazo, la etapa tiene que llevar al menos esta parte de la meta. */
+export const MINIMO_PARA_EXTENDER = 0.7;
+/** Horas para avisar un error de pago y pedir la devolución. */
+export const HORAS_DEVOLUCION = 48;
 export const DIAS_POR_ETAPA = 30;
+
+/** Quién puede publicar proyectos: un club, o un deportista independiente (solo o en pareja). */
+export const TIPOS_ENTIDAD = { club: "Club", deportista: "Deportista independiente", pareja: "Pareja o dupla" } as const;
+export type TipoEntidad = keyof typeof TIPOS_ENTIDAD;
+export const esDeportista = (tipo: string) => tipo === "deportista" || tipo === "pareja";
+/** La etapa de un deportista cierra estos días antes de la competencia, para que llegue a comprar. */
+export const DIAS_ANTES_DE_COMPETIR = 7;
+/** Al cargar el proyecto, la competencia tiene que estar al menos a estos días. */
+export const DIAS_MINIMOS_A_COMPETENCIA = 15;
 
 /** Comisión que Club + cobra al club sobre lo recaudado. */
 export const COMISION = 0.1;
+
+/** La comisión se cobra una sola vez: sobre lo que entró en la etapa, no sobre el sobrante que vino de la anterior. */
+export function comisionDe(recaudado: number, arrastre = 0) {
+  return Math.round(Math.max(0, recaudado - arrastre) * COMISION);
+}
 
 /**
  * La meta que se publica ya incluye comisiones: presupuesto × este factor,
@@ -56,3 +76,13 @@ export function urlBase() {
 }
 
 export const CORREO_CONTACTO = process.env.CORREO_CONTACTO ?? "[correo de contacto]";
+
+/** Nombre de cada estado de un proyecto, como lo ve el equipo de Club +. */
+export const ESTADOS_PROYECTO: Record<string, string> = {
+  borrador: "Devuelto al club",
+  en_revision: "Por revisar",
+  publicado: "Publicado",
+  pausado: "En pausa",
+  cancelado: "Cancelado",
+  finalizado: "Terminado",
+};
