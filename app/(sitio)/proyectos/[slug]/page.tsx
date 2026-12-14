@@ -1,3 +1,4 @@
+import { CompartirHistorias } from "@/components/compartir";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -5,7 +6,6 @@ import { empresasDeProyecto, esVisible, etapasDeProyecto, muro, proyectoPorSlug 
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
-import { Copiar } from "@/components/formularios";
 import { esDeportista, nombreNivel, TIPOS_ENTIDAD, urlBase } from "@/lib/config";
 import { escenaDe } from "@/components/escenas";
 import { Escudo, Frase, Tilde, etapaTexto, fraseTexto, plazoTexto } from "@/components/piezas";
@@ -182,12 +182,12 @@ export default async function PaginaProyecto({ params }: Props) {
           <div>
             <h2 className="subtitulo" style={{ marginBottom: 4 }}>Pasalo</h2>
             <p className="parrafo" style={{ marginBottom: 10 }}>Compartir el proyecto también ayuda: cada persona que lo ve puede sumar.</p>
-            <div className="compartir">
-              <a href={`https://wa.me/?text=${encodeURIComponent(`${fraseTexto(p)} ${p.clubNombre}. Sumate: ${urlBase()}/proyectos/${p.slug}`)}`} target="_blank" rel="noopener" className="boton secundario">
-                Enviar por WhatsApp
-              </a>
-              <Copiar texto={`${urlBase()}/proyectos/${p.slug}`} etiqueta="Copiar link" />
-            </div>
+            <CompartirHistorias
+              imagen={`/api/compartir/${p.slug}?formato=historia`}
+              enlace={`${urlBase()}/proyectos/${p.slug}`}
+              mensaje={`${fraseTexto(p)} ${p.clubNombre}. Sumate:`}
+              archivo={`club-mas-${p.slug}.png`}
+            />
             <p className="chico" style={{ marginTop: 14 }}>
               ¿Tenés una empresa o un comercio? <Link href={`/proyectos/${p.slug}/empresas`} className="enlace">Sumala al proyecto</Link>.
             </p>

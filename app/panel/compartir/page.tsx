@@ -1,3 +1,4 @@
+import { CompartirHistorias } from "@/components/compartir";
 import Link from "next/link";
 import { urlBase } from "@/lib/config";
 import { Copiar } from "@/components/formularios";
@@ -56,6 +57,13 @@ export default async function Compartir({ searchParams }: { searchParams: Promis
         <a href={imagen} download={`club-mas-${p.slug}-${momento}.png`} className="boton secundario">Descargar imagen</a>
         <Copiar texto={enlace} etiqueta="Copiar link" />
       </div>
+      <h2 className="rotulo" style={{ marginTop: 8 }}>Para historias y estados</h2>
+      <CompartirHistorias
+        imagen={`/api/compartir/${p.slug}?formato=historia&momento=${momento}`}
+        enlace={enlace}
+        mensaje={mensaje.replace(enlace, "").trim()}
+        archivo={`club-mas-${p.slug}-${momento}-historia.png`}
+      />
       <p className="chico">
         {MOMENTOS[momento].nota} Al pegar el link en WhatsApp también aparece una vista previa con la frase y la barra.
       </p>

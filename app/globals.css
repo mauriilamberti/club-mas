@@ -985,6 +985,14 @@ a.club-chico {
   flex-wrap: wrap;
   gap: 10px;
 }
+.compartir-redes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.compartir-redes .compartir .boton {
+  flex: 1 1 auto;
+}
 
 /* ── Animación de entrada ── */
 .entrada {
