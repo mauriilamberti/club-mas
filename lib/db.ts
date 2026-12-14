@@ -51,6 +51,10 @@ const MIGRACIONES: [string, string][] = [
   ["0004_socios.sql", "to_regclass('public.beneficios') is null"],
   ["0005_control.sql", "to_regclass('public.historial') is null"],
   ["0006_avisos_comisiones.sql", "to_regclass('public.movimientos_comision') is null"],
+  [
+    "0007_deportistas.sql",
+    "not exists (select 1 from information_schema.columns where table_name = 'clubes' and column_name = 'tipo')",
+  ],
 ];
 
 function leerSql(...partes: string[]) {

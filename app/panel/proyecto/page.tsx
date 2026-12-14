@@ -3,7 +3,8 @@ import { enviarProyecto } from "@/app/acciones";
 import { Formulario } from "@/components/formularios";
 import { CamposProyecto } from "@/components/panel";
 import { etapaTexto } from "@/components/piezas";
-import { esVisible } from "@/lib/datos";
+import { clubPorId, esVisible } from "@/lib/datos";
+import { DIAS_ANTES_DE_COMPETIR, esDeportista } from "@/lib/config";
 import { contextoPanel } from "../comun";
 
 const ESTADOS = {
@@ -16,7 +17,9 @@ const ESTADOS = {
 };
 
 export default async function Proyecto({ searchParams }: { searchParams: Promise<{ enviado?: string }> }) {
-  const { proyectos } = await contextoPanel();
+  const { proyectos, miembro } = await contextoPanel();
+  const entidad = await clubPorId(miembro.clubId);
+  const deportista = entidad ? esDeportista(entidad.tipo) : false;
   const enviado = (await searchParams).enviado;
 
   return (
@@ -53,6 +56,20 @@ export default async function Proyecto({ searchParams }: { searchParams: Promise
 
       <h1 className="titulo">Nuevo proyecto<span className="punto">.</span></h1>
       <Formulario accion={enviarProyecto} enviar="Enviar a revisión de Club +">
+        {deportista && (
+          <div className="bloque" style={{ paddingTop: 12 }}>
+            <h2 className="subtitulo">Para qué competencia es</h2>
+            <label className="campo">Competencia<input type="text" name="competencia" maxLength={100} required placeholder="Campeonato Argentino de..." /></label>
+            <div className="dos">
+              <label className="campo">Fecha<input type="date" name="competencia_fecha" required /></label>
+              <label className="campo">Lugar<input type="text" name="competencia_lugar" maxLength={80} placeholder="Ciudad y provincia" /></label>
+            </div>
+            <p className="chico">
+              La etapa cierra {DIAS_ANTES_DE_COMPETIR} días antes de la competencia, para que llegues a comprar. Si no se hace o no viajás, lo
+              recaudado pasa a tu próxima competencia.
+            </p>
+          </div>
+        )}
         <CamposProyecto />
       </Formulario>
       <p className="chico">

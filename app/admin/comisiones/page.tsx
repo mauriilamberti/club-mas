@@ -95,7 +95,7 @@ export default async function Comisiones({ searchParams }: { searchParams: Promi
         {movimientos.length > 0 && (
           <div className="desplaza">
             <table className="tabla">
-              <thead><tr><th>Fecha</th><th>Entidad</th><th>Qué</th><th className="num">Monto</th><th>Nota</th><th>Quién</th><th></th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Entidad</th><th>Qué</th><th className="num">Monto</th><th style={{ paddingLeft: 16 }}>Nota</th><th>Quién</th><th></th></tr></thead>
               <tbody>
                 {movimientos.map((m) => (
                   <tr key={m.id}>
@@ -103,7 +103,7 @@ export default async function Comisiones({ searchParams }: { searchParams: Promi
                     <td>{m.club}</td>
                     <td>{m.tipo === "factura" ? "Factura" : "Cobro"}</td>
                     <td className="num">{pesos(m.monto)}</td>
-                    <td className="gris">{m.nota}</td>
+                    <td className="gris" style={{ paddingLeft: 16 }}>{m.nota}</td>
                     <td className="gris">{m.quien}</td>
                     <td>
                       <form action={adminBorrarMovimientoComision}>

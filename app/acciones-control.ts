@@ -6,6 +6,8 @@ import { aportePorId, clubPorId, confirmarAporte, rechazarAporte } from "@/lib/d
 import {
   activarUsuario,
   borrarMovimientoComision,
+  cambiarCompetencia,
+  editarDeportista,
   registrarMovimientoComision,
   anularAporte,
   cambiarEstadoProyecto,
@@ -21,6 +23,7 @@ import {
 } from "@/lib/control";
 import { enviarCorreo } from "@/lib/correo";
 import { fechaLarga, pesos } from "@/lib/formato";
+import { TIPOS_ENTIDAD } from "@/lib/config";
 import { enlaceActivacion } from "@/lib/invitaciones";
 import { exigirAdmin } from "@/lib/sesion";
 
@@ -198,4 +201,49 @@ export async function adminBorrarMovimientoComision(f: FormData) {
   const b = await borrarMovimientoComision(Number(texto(f, "id")));
   if (b) await registrar(m, "Borró un movimiento de comisión", `${b.club}: ${b.tipo} de ${pesos(b.monto)}`);
   redirect("/admin/comisiones");
+}
+
+// ───────────────────────── Deportistas independientes ─────────────────────────
+
+export async function adminEditarDeportista(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const club = await clubPorId(Number(texto(f, "club")));
+  if (!club) return { error: "No encontramos la entidad." };
+  const tipo = texto(f, "tipo");
+  if (!(tipo in TIPOS_ENTIDAD)) return { error: "Elegí el tipo de entidad." };
+  const identidad = f.get("identidad") === "on";
+  const menor = f.get("menor") === "on";
+  const tutor = texto(f, "tutor").slice(0, 120);
+  if (menor && !tutor) return { error: "Si hay un menor de edad, completá el nombre y DNI del tutor a cargo." };
+  await editarDeportista(club.id, {
+    tipo,
+    disciplina: texto(f, "disciplina").slice(0, 60),
+    avalEntidad: texto(f, "aval_entidad").slice(0, 100),
+    avalContacto: texto(f, "aval_contacto").slice(0, 120),
+    identidadVerificada: identidad,
+    menor,
+    tutor,
+  });
+  const cambios = [
+    tipo !== club.tipo ? `tipo: ${TIPOS_ENTIDAD[tipo as keyof typeof TIPOS_ENTIDAD]}` : "",
+    identidad !== club.identidadVerificada ? (identidad ? "identidad verificada" : "identidad sin verificar") : "",
+  ].filter(Boolean);
+  await registrar(m, "Editó los datos de deportista", `${club.nombre}${cambios.length ? `: ${cambios.join(", ")}` : ""}`);
+  redirect(`/admin/clubes/${club.id}?ok=deportista`);
+}
+
+/** El torneo no se hizo o el deportista no viajó: lo recaudado pasa a su próxima competencia. */
+export async function adminCambiarCompetencia(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const id = Number(texto(f, "id"));
+  const competencia = texto(f, "competencia").slice(0, 100);
+  const fecha = texto(f, "fecha");
+  const nota = texto(f, "nota").slice(0, 300);
+  if (!competencia) return { error: "Escribí cuál es la próxima competencia." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "Completá la fecha de la próxima competencia." };
+  if (!nota) return { error: "Contá qué pasó: se publica en la página del proyecto y se manda a quienes aportaron." };
+  const p = await cambiarCompetencia(id, { competencia, fecha, lugar: texto(f, "lugar").slice(0, 80), nota });
+  if (!p) return { error: "No encontramos el proyecto." };
+  await registrar(m, "Pasó un proyecto a otra competencia", `${p.titulo}: de ${p.anterior || "sin cargar"} a ${competencia}. ${nota}`);
+  redirect(`/admin/proyectos/${id}?ok=1`);
 }

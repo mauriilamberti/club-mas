@@ -2,7 +2,8 @@ import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
 import { avisarClub, avisarEquipo, tareasProgramadas } from "./avisos";
-import { comisionDe, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
+import type { TipoEntidad } from "./config";
+import { comisionDe, DIAS_ANTES_DE_COMPETIR, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
 import { pesos, slugificar } from "./formato";
 
 // ───────────────────────── Tipos ─────────────────────────
@@ -44,6 +45,13 @@ export interface Proyecto {
   /** Se puede aportar ahora. */
   abierta: boolean;
   /** Etapa a la que se suman los aportes nuevos: la actual, o la siguiente si la actual ya llegó a la meta. */
+  clubTipo: TipoEntidad;
+  clubDisciplina: string;
+  clubAval: string;
+  competencia: string;
+  competenciaFecha: string | null;
+  competenciaLugar: string;
+  competenciaNota: string;
   /** Sobrante que vino de la etapa anterior (ya pagó comisión). */
   arrastre: number;
   etapaAportesId: number;
@@ -109,6 +117,13 @@ export interface Club {
   ligaSlug: string | null;
   ligaId: number | null;
   suspendido: boolean;
+  tipo: TipoEntidad;
+  disciplina: string;
+  avalEntidad: string;
+  avalContacto: string;
+  identidadVerificada: boolean;
+  menor: boolean;
+  tutor: string;
 }
 
 export interface Rendicion {
@@ -137,7 +152,8 @@ type F = Record<string, any>;
 
 const SELECT_PROYECTO = `
   select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.escena, p.estado, p.observaciones,
-    c.suspendido as club_suspendido, e.extendida as etapa_extendida,
+    c.suspendido as club_suspendido, c.tipo as club_tipo, c.disciplina as club_disciplina, c.aval_entidad as club_aval,
+    p.competencia, p.competencia_fecha::text as competencia_fecha, p.competencia_lugar, p.competencia_nota, e.extendida as etapa_extendida,
     c.id as club_id, c.slug as club_slug, c.nombre as club_nombre, c.escudo_id as club_escudo_id,
     e.id as etapa_id, e.numero as etapa_numero, e.titulo as etapa_titulo, e.estado as etapa_estado,
     e.meta, e.arrastre, e.fecha_limite::text as fecha_limite,
@@ -201,6 +217,13 @@ function aProyecto(f: F): Proyecto {
     vencida,
     abierta: f.estado === "publicado" && !f.club_suspendido && (enCurso || adelanta),
     arrastre: Number(f.arrastre),
+    clubTipo: f.club_tipo,
+    clubDisciplina: f.club_disciplina,
+    clubAval: f.club_aval,
+    competencia: f.competencia,
+    competenciaFecha: f.competencia_fecha,
+    competenciaLugar: f.competencia_lugar,
+    competenciaNota: f.competencia_nota,
     etapaAportesId: adelanta ? f.siguiente_id : f.etapa_id,
     adelanta,
     adelantado: adelanta ? Number(f.adelantado) : 0,
@@ -307,7 +330,8 @@ export async function ligaPorSlug(slug: string) {
 
 const SELECT_CLUB = `
   select c.id, c.slug, c.nombre, c.barrio, c.ciudad, c.historia, c.conduccion, c.actividades, c.escudo_id,
-    c.alias, c.titular, c.cuit, c.suspendido, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
+    c.alias, c.titular, c.cuit, c.suspendido, c.tipo, c.disciplina, c.aval_entidad, c.aval_contacto,
+    c.identidad_verificada, c.menor, c.tutor, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
   from clubes c left join ligas l on l.id = c.liga_id`;
 
 function aClub(f: F): Club {
@@ -328,7 +352,20 @@ function aClub(f: F): Club {
     ligaSlug: f.liga_slug,
     ligaId: f.liga_id,
     suspendido: Boolean(f.suspendido),
+    tipo: f.tipo,
+    disciplina: f.disciplina,
+    avalEntidad: f.aval_entidad,
+    avalContacto: f.aval_contacto,
+    identidadVerificada: Boolean(f.identidad_verificada),
+    menor: Boolean(f.menor),
+    tutor: f.tutor,
   };
+}
+
+/** Deportistas independientes que se listan en el inicio: solo los que ya tienen la identidad verificada. */
+export async function deportistas() {
+  const filas = await sql<F>(`${SELECT_CLUB} where c.tipo <> 'club' and c.identidad_verificada and not c.suspendido order by c.nombre`);
+  return filas.map(aClub);
 }
 
 export async function clubPorSlug(slug: string) {
@@ -626,6 +663,9 @@ export interface DatosProyecto {
   necesidad: string;
   descripcion: string;
   etapas: { titulo: string; presupuesto: number }[];
+  competencia?: string;
+  competenciaFecha?: string | null;
+  competenciaLugar?: string;
 }
 
 /** El club carga un proyecto y lo manda a revisión de Club +. */
@@ -634,9 +674,9 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
   let slug = slugificar(`${d.titulo} ${club!.slug}`);
   if (await sqlUno("select 1 from proyectos where slug = $1", [slug])) slug += "-" + Date.now().toString(36).slice(-4);
   const p = await sqlUno<{ id: number }>(
-    `insert into proyectos (slug, club_id, titulo, necesidad, descripcion, estado, creado_por)
-     values ($1, $2, $3, $4, $5, 'en_revision', $6) returning id`,
-    [slug, clubId, d.titulo, d.necesidad, d.descripcion, miembroId],
+    `insert into proyectos (slug, club_id, titulo, necesidad, descripcion, estado, creado_por, competencia, competencia_fecha, competencia_lugar)
+     values ($1, $2, $3, $4, $5, 'en_revision', $6, $7, $8::date, $9) returning id`,
+    [slug, clubId, d.titulo, d.necesidad, d.descripcion, miembroId, d.competencia ?? "", d.competenciaFecha ?? null, d.competenciaLugar ?? ""],
   );
   let n = 1;
   for (const e of d.etapas) {
@@ -722,6 +762,21 @@ export async function proyectosEnRevision() {
 }
 
 /** Club + aprueba el proyecto: se publica y se abre la etapa 1 con su plazo. */
+/** Qué le falta a la entidad para que su proyecto se pueda publicar. Vacío si está todo. */
+export async function faltaParaPublicar(proyectoId: number) {
+  const c = await sqlUno<F>(
+    `select c.tipo, c.identidad_verificada, c.aval_entidad, c.menor, c.tutor, c.alias
+     from proyectos p join clubes c on c.id = p.club_id where p.id = $1`,
+    [proyectoId],
+  );
+  if (!c) return "No encontramos el proyecto.";
+  if (c.tipo === "club") return "";
+  if (!c.identidad_verificada) return "Falta verificar la identidad del deportista.";
+  if (!c.aval_entidad) return "Falta el aval de una federación, asociación o club.";
+  if (c.menor && !c.tutor) return "Es menor de edad y falta el tutor a cargo.";
+  return "";
+}
+
 export async function publicarProyecto(proyectoId: number, escena: string) {
   const p = await sqlUno<{ id: number }>(
     "update proyectos set estado = 'publicado', escena = $2, publicado_el = now() where id = $1 and estado = 'en_revision' returning id",
@@ -744,7 +799,10 @@ export async function devolverProyecto(proyectoId: number, observaciones = "") {
 async function abrirEtapa(proyectoId: number, numero: number, arrastre: number) {
   const f = await sqlUno<{ id: number }>(
     `update etapas set estado = 'en_curso', abierta_el = now(), arrastre = $3,
-       fecha_limite = current_date + ${DIAS_POR_ETAPA}
+       fecha_limite = coalesce(
+         (select greatest(current_date + 1, least(current_date + ${DIAS_POR_ETAPA}, p.competencia_fecha - ${DIAS_ANTES_DE_COMPETIR}))
+          from proyectos p where p.id = $1 and p.competencia_fecha is not null),
+         current_date + ${DIAS_POR_ETAPA})
      where proyecto_id = $1 and numero = $2 and estado = 'pendiente' returning id`,
     [proyectoId, numero, arrastre],
   );
@@ -937,10 +995,10 @@ export async function crearLiga(nombre: string, descripcion: string) {
   ]);
 }
 
-export async function crearClub(d: { nombre: string; ligaId: number | null; barrio: string; ciudad: string }) {
+export async function crearClub(d: { nombre: string; ligaId: number | null; barrio: string; ciudad: string; tipo?: TipoEntidad; disciplina?: string }) {
   const fila = await sqlUno<{ id: number }>(
-    "insert into clubes (slug, liga_id, nombre, barrio, ciudad) values ($1, $2, $3, $4, $5) returning id",
-    [await slugLibre("clubes", d.nombre), d.ligaId, d.nombre, d.barrio, d.ciudad],
+    "insert into clubes (slug, liga_id, nombre, barrio, ciudad, tipo, disciplina) values ($1, $2, $3, $4, $5, $6, $7) returning id",
+    [await slugLibre("clubes", d.nombre), d.ligaId, d.nombre, d.barrio, d.ciudad, d.tipo ?? "club", d.disciplina ?? ""],
   );
   return fila!.id;
 }

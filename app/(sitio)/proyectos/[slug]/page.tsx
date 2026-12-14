@@ -6,7 +6,7 @@ import { fechaLarga, pesos } from "@/lib/formato";
 import { Barra, EscenaViva, Porcentaje } from "@/components/avance";
 import { AporteRapido } from "@/components/aportar";
 import { Copiar } from "@/components/formularios";
-import { nombreNivel, urlBase } from "@/lib/config";
+import { esDeportista, nombreNivel, TIPOS_ENTIDAD, urlBase } from "@/lib/config";
 import { escenaDe } from "@/components/escenas";
 import { Escudo, Frase, Tilde, etapaTexto, fraseTexto, plazoTexto } from "@/components/piezas";
 
@@ -50,6 +50,20 @@ export default async function PaginaProyecto({ params }: Props) {
               <Frase p={p} />
             </h1>
             <p className="parrafo" style={{ marginTop: 10 }}>{p.titulo}</p>
+            {esDeportista(p.clubTipo) && (
+              <p className="chico" style={{ marginTop: 6 }}>
+                {TIPOS_ENTIDAD[p.clubTipo]}{p.clubDisciplina ? ` · ${p.clubDisciplina}` : ""}
+                {p.clubAval ? ` · Con el aval de ${p.clubAval}` : ""}
+              </p>
+            )}
+            {p.competencia && (
+              <p className="nota" style={{ marginTop: 10 }}>
+                <b className="fuerte">Para competir en {p.competencia}</b>
+                {p.competenciaLugar ? `, en ${p.competenciaLugar}` : ""}
+                {p.competenciaFecha ? `, el ${fechaLarga(p.competenciaFecha)}` : ""}.
+                {p.competenciaNota ? ` Cambió la competencia: ${p.competenciaNota} Lo recaudado se usa para esta.` : ""}
+              </p>
+            )}
             {empresas.patrocinador && (
               <p className="patrocina">Proyecto patrocinado por <b>{empresas.patrocinador}</b></p>
             )}
