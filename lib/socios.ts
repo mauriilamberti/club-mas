@@ -69,10 +69,30 @@ export async function socioActual(): Promise<Socio | null> {
   if (!id || !vence || !firma) return null;
   if (!firmaValida(`sesion-socio:${id}.${vence}`, firma)) return null;
   if (Number(vence) < Date.now() / 1000) return null;
+  return socioPorId(Number(id));
+}
 
+/** Código corto que cambia todos los días: el comercio lo usa para comprobar que la credencial es real. */
+export function codigoCredencial(socioId: number) {
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Argentina/Jujuy" });
+  return firmar(`credencial:${socioId}:${hoy}`).slice(0, 6).toUpperCase();
+}
+
+/** Lo que ve el comercio al verificar: nombre de pila con inicial y nivel. Null si el código no es el de hoy. */
+export async function verificarCredencial(numero: string, codigo: string) {
+  const id = Number(numero.replace(/\D/g, ""));
+  if (!id || codigo.trim().toUpperCase() !== codigoCredencial(id)) return null;
+  const socio = await socioPorId(id);
+  if (!socio) return null;
+  const [nombre, ...resto] = socio.nombre.split(" ");
+  const apellido = resto.at(-1);
+  return { id: socio.id, nombre: `${nombre}${apellido ? ` ${apellido[0]}.` : ""}`, nivel: socio.nivel };
+}
+
+async function socioPorId(id: number): Promise<Socio | null> {
   const base = await sqlUno<{ id: number; email: string; creado_el: Date }>(
     "select id, email, creado_el from socios where id = $1",
-    [Number(id)],
+    [id],
   );
   if (!base) return null;
   const proyectos = await sql<{ titulo: string; slug: string; club: string }>(

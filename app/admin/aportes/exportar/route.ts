@@ -14,7 +14,7 @@ export async function GET(pedido: Request) {
   await exigirAdmin();
   const p = new URL(pedido.url).searchParams;
   const aportes = await buscarAportes(
-    { q: p.get("q") ?? "", estado: p.get("estado") ?? "", clubId: Number(p.get("club")) || undefined },
+    { q: p.get("q") ?? "", estado: p.get("estado") ?? "", clubId: Number(p.get("club")) || undefined, medio: p.get("medio") ?? "" },
     50000,
   );
   const filas = [
