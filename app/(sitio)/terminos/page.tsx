@@ -12,12 +12,16 @@ const secciones: [string, string[]][] = [
     "Los aportes son voluntarios y se hacen para un proyecto y una etapa determinados. Se pueden hacer con Mercado Pago o por transferencia a la cuenta del club.",
     "Un aporte por transferencia queda pendiente hasta que el club confirma que recibió la plata. Recién ahí suma al avance del proyecto.",
     "Quien aporta recibe una constancia por correo. Por ahora los aportes no dan recompensas ni certificado para deducir impuestos.",
-    "Los aportes no tienen devolución, salvo error en el pago (monto equivocado o cobro duplicado), que se resuelve con el club.",
+    "Los aportes no tienen devolución. La única excepción es un error en el pago (monto equivocado o cobro duplicado) avisado dentro de las 48 horas de hecho el aporte: en ese caso el club devuelve la plata y el aporte se anula.",
   ]],
   ["Etapas, plazos y metas", [
     "Cada proyecto se divide en etapas. Cada etapa tiene una meta y un plazo de 30 días desde que se abre.",
     "Si una etapa llega a su meta, el club hace la compra y la rinde. Si el plazo vence sin llegar a la meta, el club compra lo que alcance con lo recaudado y lo rinde igual. En ningún caso hay devolución de aportes.",
-    "Si sobra plata de una etapa, pasa a la siguiente del mismo proyecto.",
+    "El plazo de una etapa se puede extender una sola vez, hasta 15 días, y solo si ya lleva al menos el 70% de la meta.",
+    "Cuando una etapa llega a su meta, el proyecto sigue recibiendo aportes: lo que entra después suma a la etapa siguiente. Si era la última etapa, deja de recibir.",
+    "El club tiene 30 días para rendir una etapa desde que cierra. Si no lo hace, la página del proyecto lo muestra y el proyecto no avanza.",
+    "Si Club + cancela un proyecto, el club rinde lo que compró con lo recaudado hasta ese momento.",
+    "Si sobra plata de una etapa, pasa a la siguiente del mismo proyecto. Si sobra en la última, queda en el club, que declara en la rendición en qué la va a usar.",
   ]],
   ["Obligaciones del club", [
     "El club se compromete a usar lo recaudado solo para el proyecto publicado, a comprar lo presupuestado y a rendir cada etapa con el resumen de la compra, la factura y fotos del resultado.",

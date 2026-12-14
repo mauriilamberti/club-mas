@@ -7,10 +7,21 @@ export const MONTO_MINIMO = 1000;
 export const MONTO_MAXIMO = 5_000_000;
 
 /** Cada etapa dura esta cantidad de días desde que se abre. */
+/** Días que tiene el club para rendir una etapa desde que cerró. */
+export const DIAS_PARA_RENDIR = 30;
+/** Para extender el plazo, la etapa tiene que llevar al menos esta parte de la meta. */
+export const MINIMO_PARA_EXTENDER = 0.7;
+/** Horas para avisar un error de pago y pedir la devolución. */
+export const HORAS_DEVOLUCION = 48;
 export const DIAS_POR_ETAPA = 30;
 
 /** Comisión que Club + cobra al club sobre lo recaudado. */
 export const COMISION = 0.1;
+
+/** La comisión se cobra una sola vez: sobre lo que entró en la etapa, no sobre el sobrante que vino de la anterior. */
+export function comisionDe(recaudado: number, arrastre = 0) {
+  return Math.round(Math.max(0, recaudado - arrastre) * COMISION);
+}
 
 /**
  * La meta que se publica ya incluye comisiones: presupuesto × este factor,

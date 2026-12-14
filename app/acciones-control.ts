@@ -5,6 +5,8 @@ import type { Estado } from "@/app/acciones";
 import { aportePorId, clubPorId, confirmarAporte, rechazarAporte } from "@/lib/datos";
 import {
   activarUsuario,
+  borrarMovimientoComision,
+  registrarMovimientoComision,
   anularAporte,
   cambiarEstadoProyecto,
   corregirAporte,
@@ -108,7 +110,7 @@ export async function adminExtenderPlazo(_: Estado, f: FormData): Promise<Estado
   const dias = Number(texto(f, "dias"));
   if (!Number.isInteger(dias) || dias < 1 || dias > 15) return { error: "Se puede extender entre 1 y 15 días." };
   const fecha = await extenderPlazo(id, dias);
-  if (!fecha) return { error: "No hay una etapa en curso, o ya se extendió una vez." };
+  if (!fecha) return { error: "Solo se extiende una vez, y si la etapa ya lleva al menos el 70% de la meta." };
   await registrar(m, "Extendió el plazo de una etapa", `${texto(f, "titulo")}: ${dias} días, hasta el ${fechaLarga(fecha)}`);
   redirect(`/admin/proyectos/${id}?ok=1`);
 }
@@ -172,4 +174,28 @@ export async function adminInvitarEquipo(_: Estado, f: FormData): Promise<Estado
   );
   await registrar(m, "Sumó a una persona al equipo", `${nombre} (${email})`);
   redirect("/admin/equipo?ok=1");
+}
+
+// ───────────────────────── Comisiones ─────────────────────────
+
+export async function adminMovimientoComision(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const club = await clubPorId(Number(texto(f, "club")));
+  const tipo = texto(f, "tipo") === "cobro" ? "cobro" : "factura";
+  const monto = Number(texto(f, "monto").replace(/[^\d]/g, "")) || 0;
+  const fecha = texto(f, "fecha");
+  if (!club) return { error: "Elegí la entidad." };
+  if (monto <= 0) return { error: "Completá el monto." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "Completá la fecha." };
+  const nota = texto(f, "nota").slice(0, 200);
+  await registrarMovimientoComision({ clubId: club.id, tipo, monto, nota, fecha, miembroId: m.id });
+  await registrar(m, tipo === "cobro" ? "Registró un cobro de comisión" : "Registró una factura de comisión", `${club.nombre}: ${pesos(monto)}${nota ? `, ${nota}` : ""}`);
+  redirect("/admin/comisiones?ok=1");
+}
+
+export async function adminBorrarMovimientoComision(f: FormData) {
+  const m = await exigirAdmin();
+  const b = await borrarMovimientoComision(Number(texto(f, "id")));
+  if (b) await registrar(m, "Borró un movimiento de comisión", `${b.club}: ${b.tipo} de ${pesos(b.monto)}`);
+  redirect("/admin/comisiones");
 }

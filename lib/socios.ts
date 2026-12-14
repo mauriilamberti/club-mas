@@ -114,17 +114,18 @@ export interface Beneficio {
   vence: Date | null;
   activo: boolean;
   vencido: boolean;
+  estado: "pendiente" | "aprobado" | "rechazado";
 }
 
 const SELECT_BENEFICIO = `
   select b.id, b.club_id as "clubId", b.ofrece, b.titulo, b.detalle, b.nivel_minimo as "nivelMinimo",
-    b.vence, b.activo, (b.vence is not null and b.vence < current_date) as vencido
+    b.vence, b.activo, b.estado, (b.vence is not null and b.vence < current_date) as vencido
   from beneficios b`;
 
-/** Los que ve la gente: activos y sin vencer. */
+/** Los que ve la gente: aprobados por Club +, activos y sin vencer. */
 export async function beneficiosVigentes() {
   return sql<Beneficio>(
-    `${SELECT_BENEFICIO} where b.activo and (b.vence is null or b.vence >= current_date) order by b.nivel_minimo, b.id desc`,
+    `${SELECT_BENEFICIO} where b.activo and b.estado = 'aprobado' and (b.vence is null or b.vence >= current_date) order by b.nivel_minimo, b.id desc`,
   );
 }
 
@@ -143,12 +144,23 @@ export async function crearBeneficio(d: {
   nivelMinimo: number;
   vence: string | null;
   miembroId: number;
+  /** Los que carga un club esperan la aprobación de Club +. */
+  pendiente?: boolean;
 }) {
   await sql(
-    `insert into beneficios (club_id, ofrece, titulo, detalle, nivel_minimo, vence, creado_por)
-     values ($1, $2, $3, $4, $5, $6::date, $7)`,
-    [d.clubId, d.ofrece, d.titulo, d.detalle, d.nivelMinimo, d.vence, d.miembroId],
+    `insert into beneficios (club_id, ofrece, titulo, detalle, nivel_minimo, vence, creado_por, estado)
+     values ($1, $2, $3, $4, $5, $6::date, $7, $8)`,
+    [d.clubId, d.ofrece, d.titulo, d.detalle, d.nivelMinimo, d.vence, d.miembroId, d.pendiente ? "pendiente" : "aprobado"],
   );
+}
+
+/** Club + aprueba o rechaza un beneficio que cargó un club. Devuelve el beneficio para avisar. */
+export async function resolverBeneficio(id: number, aprobar: boolean) {
+  const f = await sql<{ clubId: number | null; titulo: string }>(
+    `update beneficios set estado = $2 where id = $1 and estado = 'pendiente' returning club_id as "clubId", titulo`,
+    [id, aprobar ? "aprobado" : "rechazado"],
+  );
+  return f[0] ?? null;
 }
 
 /** Pausa o reactiva. Con clubId solo toca beneficios de ese club. */

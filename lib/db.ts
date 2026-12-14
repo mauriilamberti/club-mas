@@ -22,6 +22,7 @@ interface Motor {
 }
 
 const TABLAS = [
+  "movimientos_comision",
   "historial",
   "beneficios",
   "socios",
@@ -49,6 +50,7 @@ const MIGRACIONES: [string, string][] = [
   ],
   ["0004_socios.sql", "to_regclass('public.beneficios') is null"],
   ["0005_control.sql", "to_regclass('public.historial') is null"],
+  ["0006_avisos_comisiones.sql", "to_regclass('public.movimientos_comision') is null"],
 ];
 
 function leerSql(...partes: string[]) {

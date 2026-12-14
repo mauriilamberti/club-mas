@@ -1,7 +1,8 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
-import { COMISION, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
+import { avisarClub, avisarEquipo, tareasProgramadas } from "./avisos";
+import { comisionDe, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
 import { pesos, slugificar } from "./formato";
 
 // ───────────────────────── Tipos ─────────────────────────
@@ -42,6 +43,17 @@ export interface Proyecto {
   vencida: boolean;
   /** Se puede aportar ahora. */
   abierta: boolean;
+  /** Etapa a la que se suman los aportes nuevos: la actual, o la siguiente si la actual ya llegó a la meta. */
+  /** Sobrante que vino de la etapa anterior (ya pagó comisión). */
+  arrastre: number;
+  etapaAportesId: number;
+  /** La etapa actual está completa y lo que entra ahora ya suma a la siguiente. */
+  adelanta: boolean;
+  /** Lo que ya se juntó para la etapa siguiente. */
+  adelantado: number;
+  /** Fecha límite para rendir la etapa cerrada, y si ya pasó sin rendición aprobada. */
+  rendirHasta: string | null;
+  rendicionAtrasada: boolean;
 }
 
 export interface Etapa {
@@ -112,6 +124,8 @@ export interface Rendicion {
   recaudado: number;
   sobrante: number;
   estado: "en_revision" | "devuelta" | "aprobada";
+  /** En qué va a usar el club lo que sobró, cuando no hay etapa siguiente. */
+  destinoSobrante: string;
   observaciones: string;
   revisadaEl: Date | null;
 }
@@ -126,26 +140,36 @@ const SELECT_PROYECTO = `
     c.suspendido as club_suspendido, e.extendida as etapa_extendida,
     c.id as club_id, c.slug as club_slug, c.nombre as club_nombre, c.escudo_id as club_escudo_id,
     e.id as etapa_id, e.numero as etapa_numero, e.titulo as etapa_titulo, e.estado as etapa_estado,
-    e.meta, e.fecha_limite::text as fecha_limite,
+    e.meta, e.arrastre, e.fecha_limite::text as fecha_limite,
     (e.fecha_limite < current_date) as vencida,
     (e.fecha_limite - current_date)::int as dias_restantes,
     (select count(*) from etapas x where x.proyecto_id = p.id)::int as etapas_total,
     (e.arrastre + coalesce((select sum(a.monto) from aportes a
        where a.etapa_id = e.id and a.estado = 'confirmado'), 0))::int as recaudado,
-    (select count(*) from aportes a where a.etapa_id = e.id and a.estado = 'confirmado')::int as aportes
+    (select count(*) from aportes a where a.etapa_id = e.id and a.estado = 'confirmado')::int as aportes,
+    sig.id as siguiente_id,
+    coalesce((select sum(a.monto) from aportes a where a.etapa_id = sig.id and a.estado = 'confirmado'), 0)::int as adelantado,
+    (coalesce(e.cerrada_el::date, e.fecha_limite) + ${DIAS_PARA_RENDIR})::text as rendir_hasta,
+    (coalesce(e.cerrada_el::date, e.fecha_limite) + ${DIAS_PARA_RENDIR} < current_date) as rendir_vencido
   from proyectos p
   join clubes c on c.id = p.club_id
   join lateral (
     select * from etapas e where e.proyecto_id = p.id
     order by (e.estado = 'rendida'), case when e.estado = 'rendida' then -e.numero else e.numero end
     limit 1
-  ) e on true`;
+  ) e on true
+  left join etapas sig on sig.proyecto_id = p.id and sig.numero = e.numero + 1 and sig.estado = 'pendiente'`;
 
 function aProyecto(f: F): Proyecto {
   const meta = Number(f.meta);
   const recaudado = Number(f.recaudado);
   const completa = f.etapa_estado === "completa" || f.etapa_estado === "rendida" || recaudado >= meta;
   const vencida = Boolean(f.vencida);
+  const enCurso = f.etapa_estado === "en_curso" && !completa && !vencida;
+  // Con la etapa completa y otra por delante, el proyecto sigue recibiendo: suma a la etapa siguiente.
+  const adelanta = f.etapa_estado === "completa" && f.siguiente_id !== null;
+  // Etapa cerrada (completa o vencida) que todavía no tiene la rendición aprobada.
+  const porRendir = f.etapa_estado === "completa" || (f.etapa_estado === "en_curso" && vencida);
   return {
     id: f.id,
     slug: f.slug,
@@ -175,7 +199,13 @@ function aProyecto(f: F): Proyecto {
     falta: Math.max(0, meta - recaudado),
     completa,
     vencida,
-    abierta: f.estado === "publicado" && !f.club_suspendido && f.etapa_estado === "en_curso" && !completa && !vencida,
+    abierta: f.estado === "publicado" && !f.club_suspendido && (enCurso || adelanta),
+    arrastre: Number(f.arrastre),
+    etapaAportesId: adelanta ? f.siguiente_id : f.etapa_id,
+    adelanta,
+    adelantado: adelanta ? Number(f.adelantado) : 0,
+    rendirHasta: porRendir ? f.rendir_hasta : null,
+    rendicionAtrasada: porRendir && Boolean(f.rendir_vencido),
   };
 }
 
@@ -457,6 +487,13 @@ export async function aportesDeEtapa(etapaId: number, estado: Aporte["estado"]) 
   return filas.map(aAporte);
 }
 
+/** Aportes de la etapa actual y, si ya se junta por adelantado, también los de la siguiente. */
+export async function aportesDeProyectoActivo(p: Proyecto, estado: Aporte["estado"]) {
+  const actuales = await aportesDeEtapa(p.etapaId, estado);
+  if (p.etapaAportesId === p.etapaId) return actuales;
+  return [...(await aportesDeEtapa(p.etapaAportesId, estado)), ...actuales];
+}
+
 export interface DatosAporte {
   etapaId: number;
   monto: number;
@@ -481,9 +518,17 @@ export async function crearAporte(d: DatosAporte) {
 
 /** La persona subió el comprobante: el aporte espera al club. */
 export async function marcarPendiente(id: string, comprobanteId: string | null) {
-  await sql(
-    "update aportes set estado = 'pendiente', comprobante_id = $2 where id = $1 and estado = 'iniciado'",
+  const filas = await sql(
+    "update aportes set estado = 'pendiente', comprobante_id = $2 where id = $1 and estado = 'iniciado' returning id",
     [id, comprobanteId],
+  );
+  if (!filas.length) return;
+  const a = (await aportePorId(id))!;
+  await avisarClub(
+    a.clubId,
+    `Transferencia nueva por confirmar: ${pesos(a.monto)}`,
+    `${a.nombre} ${a.apellido} avisó que transfirió ${pesos(a.monto)} para "${a.proyectoTitulo}" y subió el comprobante. ` +
+      `Fijate si entró a la cuenta del club y confirmala o rechazala en Aportes. Hasta entonces no suma a la barra.`,
   );
 }
 
@@ -511,6 +556,7 @@ export async function confirmarAporte(id: string, opciones: { miembroId?: number
         ? `Con este aporte ya sos parte de Club + Socios. Tu credencial y los beneficios están en ${urlBase()}/socios\n\n`
         : "") +
       `Gracias por bancar a tu club.`,
+    { siempre: true },
   );
   await revisarEtapaCompleta(aporte.etapaId);
   return true;
@@ -530,6 +576,7 @@ export async function rechazarAporte(id: string, miembroId: number, motivo = "")
     `Hola ${aporte.nombre}:\n\n${aporte.clubNombre} revisó tu transferencia de ${pesos(aporte.monto)} para "${aporte.proyectoTitulo}" y no la pudo confirmar.\n\n` +
       `Motivo: ${razon}\n\nSi la plata salió de tu cuenta, respondé este correo con el comprobante y lo revisamos. ` +
       `Si querés volver a intentarlo: ${urlBase()}/proyectos/${aporte.proyectoSlug}`,
+    { siempre: true },
   );
 }
 
@@ -540,7 +587,7 @@ export function nombreMedio(medio: Aporte["medio"]) {
 /** Si la etapa llegó a la meta, la marca completa y avisa una sola vez a quienes aportaron. */
 async function revisarEtapaCompleta(etapaId: number) {
   const f = await sqlUno<F>(
-    `update etapas e set estado = 'completa'
+    `update etapas e set estado = 'completa', cerrada_el = now()
      where e.id = $1 and e.estado = 'en_curso'
        and e.arrastre + coalesce((select sum(monto) from aportes where etapa_id = e.id and estado = 'confirmado'), 0) >= e.meta
      returning e.proyecto_id, e.numero`,
@@ -548,8 +595,13 @@ async function revisarEtapaCompleta(etapaId: number) {
   );
   if (!f) return;
   const p = await sqlUno<F>(
-    "select p.slug, p.titulo, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
+    "select p.slug, p.titulo, p.club_id, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
     [f.proyecto_id],
+  );
+  await avisarClub(
+    p!.club_id,
+    `Etapa completa: "${p!.titulo}" llegó a la meta`,
+    `La etapa ${f.numero} de "${p!.titulo}" llegó a la meta. Ahora toca comprar y rendir desde Rendir, con el resumen de la compra, la factura y las fotos. Tienen ${DIAS_PARA_RENDIR} días. Sin rendición aprobada no se abre la etapa siguiente.`,
   );
   await avisarAportantes(
     etapaId,
@@ -593,13 +645,17 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
       [p!.id, n++, e.titulo, e.presupuesto, metaDesdePresupuesto(e.presupuesto)],
     );
   }
+  await avisarEquipo(
+    `Proyecto nuevo para revisar: ${d.titulo}`,
+    `${club!.nombre} cargó el proyecto "${d.titulo}" con ${d.etapas.length} etapa${d.etapas.length === 1 ? "" : "s"}. Está esperando tu revisión en el Tablero.`,
+  );
   return slug;
 }
 
 export async function rendicionDeEtapa(etapaId: number): Promise<Rendicion | null> {
   const f = await sqlUno<F>(
     `select id, etapa_id, proveedor, monto_gastado, fecha_compra::text as fecha_compra, texto,
-       factura_id, foto_antes_id, foto_despues_id, recaudado, sobrante, estado, observaciones, revisada_el
+       factura_id, foto_antes_id, foto_despues_id, recaudado, sobrante, estado, observaciones, revisada_el, destino_sobrante
      from rendiciones where etapa_id = $1`,
     [etapaId],
   );
@@ -617,39 +673,44 @@ export async function rendicionDeEtapa(etapaId: number): Promise<Rendicion | nul
     recaudado: f.recaudado,
     sobrante: f.sobrante,
     estado: f.estado,
+    destinoSobrante: f.destino_sobrante,
     observaciones: f.observaciones,
     revisadaEl: f.revisada_el,
   };
 }
 
-/** Lo que queda para la etapa siguiente: recaudado menos comisión de Club + menos lo gastado. */
-export function calcularSobrante(recaudado: number, gastado: number) {
-  return Math.max(0, Math.round(recaudado * (1 - COMISION)) - gastado);
+/** Lo que queda después de la compra: recaudado menos comisión de Club + (solo sobre lo nuevo) menos lo gastado. */
+export function calcularSobrante(recaudado: number, gastado: number, arrastre = 0) {
+  return Math.max(0, recaudado - comisionDe(recaudado, arrastre) - gastado);
 }
 
 export async function enviarRendicion(
   etapaId: number,
   miembroId: number,
-  d: { proveedor: string; montoGastado: number; fechaCompra: string; texto: string; facturaId: string | null; fotoAntesId: string | null; fotoDespuesId: string | null },
+  d: { proveedor: string; montoGastado: number; fechaCompra: string; texto: string; facturaId: string | null; fotoAntesId: string | null; fotoDespuesId: string | null; destinoSobrante?: string },
 ) {
-  const e = await sqlUno<{ recaudado: number }>(
-    `select (e.arrastre + coalesce((select sum(monto) from aportes where etapa_id = e.id and estado = 'confirmado'), 0))::int as recaudado
+  const e = await sqlUno<{ recaudado: number; arrastre: number }>(
+    `select e.arrastre, (e.arrastre + coalesce((select sum(monto) from aportes where etapa_id = e.id and estado = 'confirmado'), 0))::int as recaudado
      from etapas e where e.id = $1`,
     [etapaId],
   );
   await sql(
-    `insert into rendiciones (etapa_id, proveedor, monto_gastado, fecha_compra, texto, factura_id, foto_antes_id, foto_despues_id, recaudado, sobrante, enviada_por)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `insert into rendiciones (etapa_id, proveedor, monto_gastado, fecha_compra, texto, factura_id, foto_antes_id, foto_despues_id, recaudado, sobrante, enviada_por, destino_sobrante)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      on conflict (etapa_id) do update set proveedor = excluded.proveedor, monto_gastado = excluded.monto_gastado,
        fecha_compra = excluded.fecha_compra, texto = excluded.texto,
        factura_id = coalesce(excluded.factura_id, rendiciones.factura_id),
        foto_antes_id = coalesce(excluded.foto_antes_id, rendiciones.foto_antes_id),
        foto_despues_id = coalesce(excluded.foto_despues_id, rendiciones.foto_despues_id),
-       recaudado = excluded.recaudado, sobrante = excluded.sobrante, enviada_el = now(),
+       recaudado = excluded.recaudado, sobrante = excluded.sobrante, destino_sobrante = excluded.destino_sobrante, enviada_el = now(),
        estado = 'en_revision', observaciones = ''
      where rendiciones.estado in ('en_revision', 'devuelta')`,
     [etapaId, d.proveedor, d.montoGastado, d.fechaCompra, d.texto, d.facturaId, d.fotoAntesId, d.fotoDespuesId,
-      e!.recaudado, calcularSobrante(e!.recaudado, d.montoGastado), miembroId],
+      e!.recaudado, calcularSobrante(e!.recaudado, d.montoGastado, e!.arrastre), miembroId, d.destinoSobrante ?? ""],
+  );
+  await avisarEquipo(
+    `Rendición para revisar: ${d.proveedor}, ${pesos(d.montoGastado)}`,
+    `Un club envió la rendición de una etapa: gastó ${pesos(d.montoGastado)} en ${d.proveedor}. Está esperando tu revisión en el Tablero.`,
   );
 }
 
@@ -668,6 +729,12 @@ export async function publicarProyecto(proyectoId: number, escena: string) {
   );
   if (!p) return;
   await abrirEtapa(proyectoId, 1, 0);
+  const datos = await sqlUno<F>("select club_id, titulo, slug from proyectos where id = $1", [proyectoId]);
+  await avisarClub(
+    datos!.club_id,
+    `Tu proyecto "${datos!.titulo}" ya está publicado`,
+    `Club + aprobó "${datos!.titulo}" y ya recibe aportes. La etapa 1 tiene ${DIAS_POR_ETAPA} días. Compartilo desde Compartir en el panel.\n\nPágina del proyecto: ${urlBase()}/proyectos/${datos!.slug}`,
+  );
 }
 
 export async function devolverProyecto(proyectoId: number, observaciones = "") {
@@ -681,6 +748,8 @@ async function abrirEtapa(proyectoId: number, numero: number, arrastre: number) 
      where proyecto_id = $1 and numero = $2 and estado = 'pendiente' returning id`,
     [proyectoId, numero, arrastre],
   );
+  // Puede abrir ya completa, si se juntó por adelantado mientras se rendía la anterior.
+  if (f) await revisarEtapaCompleta(f.id);
   return f?.id ?? null;
 }
 
@@ -688,7 +757,7 @@ export async function rendicionesEnRevision() {
   return sql<F>(
     `select r.id, r.etapa_id, r.proveedor, r.monto_gastado, r.fecha_compra::text as fecha_compra, r.texto,
        r.factura_id, r.foto_antes_id, r.foto_despues_id, r.recaudado, r.sobrante,
-       e.numero, e.titulo as etapa_titulo, e.meta, p.titulo as proyecto_titulo, p.slug, c.nombre as club
+       e.numero, e.titulo as etapa_titulo, e.meta, e.arrastre, p.titulo as proyecto_titulo, p.slug, c.nombre as club
      from rendiciones r join etapas e on e.id = r.etapa_id
      join proyectos p on p.id = e.proyecto_id join clubes c on c.id = p.club_id
      where r.estado = 'en_revision' order by r.enviada_el`,
@@ -715,8 +784,13 @@ export async function aprobarRendicion(rendicionId: number) {
     if (!siguiente) await sql("update proyectos set estado = 'finalizado' where id = $1", [e!.proyecto_id]);
   }
   const p = await sqlUno<F>(
-    "select p.slug, p.titulo, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
+    "select p.slug, p.titulo, p.club_id, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
     [e!.proyecto_id],
+  );
+  await avisarClub(
+    p!.club_id,
+    `Rendición aprobada: etapa ${e!.numero} de "${p!.titulo}"`,
+    `Club + aprobó la rendición de la etapa ${e!.numero}. Ya está publicada y les avisamos a quienes aportaron.`,
   );
   await avisarAportantes(
     r.etapa_id,
@@ -766,8 +840,8 @@ export interface Tablero {
 }
 
 export async function tablero() {
-  // Los aportes que alguien empezó y no terminó se borran a los 7 días, con sus datos personales.
-  await sql("delete from aportes where estado = 'iniciado' and creado_el < now() - interval '7 days'");
+  // Recordatorios y limpieza: además del programador diario, corren cada vez que se abre el tablero.
+  await tareasProgramadas();
   return (await sqlUno<Tablero>(
     `select
        (select coalesce(sum(monto), 0) from aportes where estado = 'confirmado')::int as recaudado,
@@ -779,6 +853,20 @@ export async function tablero() {
        (select count(*) from aportes where estado = 'pendiente')::int as "transferenciasPorConfirmar",
        (select count(*) from propuestas_empresa where estado = 'nueva')::int as "propuestasNuevas"`,
   ))!;
+}
+
+/** Etapas cerradas cuya rendición pasó los 30 días sin enviarse. */
+export async function rendicionesAtrasadas() {
+  return sql<{ id: number; slug: string; proyecto: string; club: string; numero: number; dias: number }>(
+    `select p.id, p.slug, p.titulo as proyecto, c.nombre as club, e.numero,
+       (current_date - (coalesce(e.cerrada_el::date, e.fecha_limite) + ${DIAS_PARA_RENDIR}))::int as dias
+     from etapas e join proyectos p on p.id = e.proyecto_id join clubes c on c.id = p.club_id
+     where p.estado in ('publicado', 'pausado')
+       and (e.estado = 'completa' or (e.estado = 'en_curso' and e.fecha_limite < current_date))
+       and coalesce(e.cerrada_el::date, e.fecha_limite) + ${DIAS_PARA_RENDIR} < current_date
+       and not exists (select 1 from rendiciones r where r.etapa_id = e.id and r.estado in ('en_revision', 'aprobada'))
+     order by dias desc`,
+  );
 }
 
 /** Etapas en curso que vencen en los próximos días (o ya vencieron). */
@@ -971,6 +1059,10 @@ export async function crearPropuesta(
     `insert into propuestas_empresa (proyecto_id, tipo, monto, nombre_visible, razon_social, cuit, contacto, email, telefono)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [proyectoId, d.tipo, d.monto, d.nombre_visible, d.razon_social, d.cuit, d.contacto, d.email, d.telefono],
+  );
+  await avisarEquipo(
+    `Propuesta nueva de una empresa: ${d.nombre_visible}`,
+    `${d.nombre_visible} mandó una propuesta (${TIPOS_PROPUESTA[d.tipo]}, ${pesos(d.monto)}). Contacto: ${d.contacto}, ${d.email}. Está en Empresas.`,
   );
 }
 

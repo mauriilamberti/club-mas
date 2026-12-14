@@ -34,6 +34,8 @@ import {
   definirClave,
 } from "@/lib/datos";
 import { enviarCorreo } from "@/lib/correo";
+import { avisarClub, avisarEquipo } from "@/lib/avisos";
+import { calcularSobrante } from "@/lib/datos";
 import { hashClave } from "@/lib/claves";
 import { activacionValida, enlaceActivacion, enlaceRecuperacion, recuperacionValida } from "@/lib/invitaciones";
 import { avisarDevolucion, cambiarClave, claveActual, devolverRendicion, miembroParaRecuperar, registrar } from "@/lib/control";
@@ -49,6 +51,7 @@ import {
   crearBeneficio,
   enlaceSocio,
   socioPorEmail,
+  resolverBeneficio,
 } from "@/lib/socios";
 import { ESCENAS } from "@/components/escenas";
 
@@ -80,7 +83,7 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el correo electrónico." };
 
   const id = await crearAporte({
-    etapaId: proyecto.etapaId,
+    etapaId: proyecto.etapaAportesId,
     monto,
     nombre: nombre.slice(0, 60),
     apellido: apellido.slice(0, 60),
@@ -185,7 +188,7 @@ export async function rechazarTransferencia(f: FormData) {
 export async function cargarAporteManual(_: Estado, f: FormData): Promise<Estado> {
   const m = await exigirClub();
   const proyecto = (await proyectosDeClub(m.clubId)).find((p) => p.id === Number(texto(f, "proyecto")));
-  if (!proyecto || proyecto.estado !== "publicado" || proyecto.etapaEstado !== "en_curso")
+  if (!proyecto || proyecto.estado !== "publicado" || (proyecto.etapaEstado !== "en_curso" && !proyecto.adelanta))
     return { error: "No hay una etapa en curso para cargar aportes." };
   const monto = entero(texto(f, "monto"));
   const nombre = texto(f, "nombre");
@@ -201,7 +204,7 @@ export async function cargarAporteManual(_: Estado, f: FormData): Promise<Estado
     return { error: (error as Error).message };
   }
   const id = await crearAporte({
-    etapaId: proyecto.etapaId,
+    etapaId: proyecto.etapaAportesId,
     monto,
     nombre: nombre.slice(0, 60),
     apellido: empresa ? "" : texto(f, "apellido").slice(0, 60),
@@ -263,6 +266,11 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
   if (!proveedor) return { error: "Completá el proveedor." };
   if (montoGastado <= 0) return { error: "Completá el monto gastado." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaCompra)) return { error: "Completá la fecha de compra." };
+  // Sin etapa siguiente, lo que sobra queda en el club: tiene que decir en qué lo va a usar.
+  const hayOtra = proyecto.estado !== "cancelado" && etapa.numero < proyecto.etapasTotal;
+  const destinoSobrante = texto(f, "destino").slice(0, 300);
+  if (!hayOtra && calcularSobrante(etapa.recaudado, montoGastado, etapa.arrastre) > 0 && !destinoSobrante)
+    return { error: "Va a sobrar plata y no hay otra etapa: contá en qué la va a usar el club." };
 
   try {
     await enviarRendicion(etapa.id, m.id, {
@@ -273,6 +281,7 @@ export async function accionEnviarRendicion(_: Estado, f: FormData): Promise<Est
       facturaId: await guardarArchivo(f.get("factura"), false),
       fotoAntesId: await guardarArchivo(f.get("foto_antes"), true),
       fotoDespuesId: await guardarArchivo(f.get("foto_despues"), true),
+      destinoSobrante: hayOtra ? "" : destinoSobrante,
     });
   } catch (error) {
     return { error: (error as Error).message };
@@ -590,8 +599,12 @@ export async function accionBeneficioClub(_: Estado, f: FormData): Promise<Estad
   const m = await exigirClub();
   const d = datosBeneficio(f);
   if ("error" in d) return d;
-  await crearBeneficio({ ...d, clubId: m.clubId, ofrece: m.clubNombre, miembroId: m.id });
-  redirect("/panel/beneficios");
+  await crearBeneficio({ ...d, clubId: m.clubId, ofrece: m.clubNombre, miembroId: m.id, pendiente: true });
+  await avisarEquipo(
+    `Beneficio para aprobar: ${d.titulo}`,
+    `${m.clubNombre} cargó un beneficio para Club + Socios: "${d.titulo}". No se publica hasta que lo apruebes en Socios.`,
+  );
+  redirect("/panel/beneficios?enviado=1");
 }
 
 export async function accionActivarBeneficio(f: FormData) {
@@ -601,6 +614,25 @@ export async function accionActivarBeneficio(f: FormData) {
   if (m.rol === "admin") await activarBeneficio(id, activo);
   else await activarBeneficio(id, activo, m.clubId);
   redirect(m.rol === "admin" ? "/admin/socios" : "/panel/beneficios");
+}
+
+/** Club + aprueba o rechaza un beneficio cargado por un club. */
+export async function accionResolverBeneficio(f: FormData) {
+  const m = await exigirAdmin();
+  const aprobar = texto(f, "aprobar") === "1";
+  const b = await resolverBeneficio(Number(texto(f, "id")), aprobar);
+  if (b) {
+    await registrar(m, aprobar ? "Aprobó un beneficio" : "Rechazó un beneficio", b.titulo);
+    if (b.clubId)
+      await avisarClub(
+        b.clubId,
+        aprobar ? `Tu beneficio "${b.titulo}" ya está publicado` : `Tu beneficio "${b.titulo}" no se publicó`,
+        aprobar
+          ? `Club + aprobó "${b.titulo}". Ya lo ven las personas de Club + Socios.`
+          : `Club + revisó "${b.titulo}" y no lo publicó. Podés cargarlo de nuevo con los cambios, o escribirnos.`,
+      );
+  }
+  redirect("/admin/socios");
 }
 
 async function miembroDePanel() {

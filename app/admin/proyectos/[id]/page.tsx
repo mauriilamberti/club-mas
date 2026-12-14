@@ -80,8 +80,9 @@ export default async function ProyectoAdmin({ params, searchParams }: Props) {
             <>
               <p className="parrafo">
                 La etapa {p.etapaNumero} vence el {fechaLarga(p.fechaLimite)} y lleva {p.pct}%. Se puede extender una
-                sola vez, hasta 15 días.
+                sola vez, hasta 15 días, y solo si ya lleva al menos el 70% de la meta.
               </p>
+              {p.pct < 70 && <p className="chico">Todavía no llega al 70%, así que no se puede extender.</p>}
               <Formulario accion={adminExtenderPlazo} enviar="Extender el plazo" secundario>
                 <input type="hidden" name="id" value={p.id} />
                 <input type="hidden" name="titulo" value={p.titulo} />

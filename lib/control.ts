@@ -1,7 +1,7 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
-import { metaDesdePresupuesto, urlBase } from "./config";
+import { COMISION, MINIMO_PARA_EXTENDER, metaDesdePresupuesto, urlBase } from "./config";
 
 /**
  * Acciones de control del equipo de Club +: lo que corrige o deshace algo que ya pasó.
@@ -132,7 +132,9 @@ export async function cambiarEstadoProyecto(id: number, a: "pausado" | "publicad
 export async function extenderPlazo(proyectoId: number, dias: number) {
   const f = await sqlUno<{ fecha: string }>(
     `update etapas set fecha_limite = greatest(fecha_limite, current_date) + $2::int, extendida = true
-     where proyecto_id = $1 and estado = 'en_curso' and not extendida returning fecha_limite::text as fecha`,
+     where proyecto_id = $1 and estado = 'en_curso' and not extendida
+       and arrastre + coalesce((select sum(monto) from aportes where etapa_id = etapas.id and estado = 'confirmado'), 0) >= meta * ${MINIMO_PARA_EXTENDER}
+     returning fecha_limite::text as fecha`,
     [proyectoId, dias],
   );
   return f?.fecha ?? null;
@@ -226,3 +228,63 @@ export async function cambiarClave(miembroId: number, claveHash: string) {
   await sql("update miembros set clave_hash = $2 where id = $1", [miembroId, claveHash]);
 }
 
+
+// ───────────────────────── Comisiones ─────────────────────────
+
+export interface CuentaComision {
+  clubId: number;
+  club: string;
+  /** Comisión de etapas con rendición aprobada: ya se puede facturar. */
+  devengada: number;
+  /** Comisión estimada de etapas que todavía no se rindieron. */
+  enCurso: number;
+  facturado: number;
+  cobrado: number;
+}
+
+/** Cuenta de comisiones por club: lo que corresponde, lo facturado y lo cobrado. */
+export async function cuentasComision() {
+  return sql<CuentaComision>(
+    `select c.id as "clubId", c.nombre as club,
+       coalesce((select round(sum(a.monto) * ${COMISION}) from aportes a join etapas e on e.id = a.etapa_id
+          join proyectos p on p.id = e.proyecto_id
+          where p.club_id = c.id and a.estado = 'confirmado' and e.estado = 'rendida'), 0)::int as devengada,
+       coalesce((select round(sum(a.monto) * ${COMISION}) from aportes a join etapas e on e.id = a.etapa_id
+          join proyectos p on p.id = e.proyecto_id
+          where p.club_id = c.id and a.estado = 'confirmado' and e.estado <> 'rendida'), 0)::int as "enCurso",
+       coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'factura'), 0)::int as facturado,
+       coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'cobro'), 0)::int as cobrado
+     from clubes c order by c.nombre`,
+  );
+}
+
+export async function movimientosComision(limite = 50) {
+  return sql<{ id: number; club: string; tipo: "factura" | "cobro"; monto: number; nota: string; fecha: string; quien: string | null }>(
+    `select m.id, c.nombre as club, m.tipo, m.monto, m.nota, m.fecha::text as fecha, mi.nombre as quien
+     from movimientos_comision m join clubes c on c.id = m.club_id left join miembros mi on mi.id = m.creado_por
+     order by m.fecha desc, m.id desc limit $1`,
+    [limite],
+  );
+}
+
+export async function registrarMovimientoComision(d: {
+  clubId: number;
+  tipo: "factura" | "cobro";
+  monto: number;
+  nota: string;
+  fecha: string;
+  miembroId: number;
+}) {
+  await sql(
+    "insert into movimientos_comision (club_id, tipo, monto, nota, fecha, creado_por) values ($1, $2, $3, $4, $5::date, $6)",
+    [d.clubId, d.tipo, d.monto, d.nota, d.fecha, d.miembroId],
+  );
+}
+
+export async function borrarMovimientoComision(id: number) {
+  const f = await sql<{ club: string; tipo: string; monto: number }>(
+    `delete from movimientos_comision m using clubes c where m.id = $1 and c.id = m.club_id returning c.nombre as club, m.tipo, m.monto`,
+    [id],
+  );
+  return f[0] ?? null;
+}
