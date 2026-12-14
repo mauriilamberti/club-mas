@@ -179,6 +179,51 @@ export async function editarClubAdmin(
   );
 }
 
+/** Datos propios de un deportista independiente: disciplina, aval, identidad y tutor. */
+export async function editarDeportista(
+  id: number,
+  d: { tipo: string; disciplina: string; avalEntidad: string; avalContacto: string; identidadVerificada: boolean; menor: boolean; tutor: string },
+) {
+  await sql(
+    `update clubes set tipo = $2, disciplina = $3, aval_entidad = $4, aval_contacto = $5,
+       identidad_verificada = $6, menor = $7, tutor = $8 where id = $1`,
+    [id, d.tipo, d.disciplina, d.avalEntidad, d.avalContacto, d.identidadVerificada, d.menor, d.tutor],
+  );
+}
+
+/**
+ * El torneo no se hizo o el deportista no viajó: la plata pasa a su próxima competencia.
+ * Queda a la vista en la página del proyecto y se avisa a quienes aportaron.
+ */
+export async function cambiarCompetencia(
+  proyectoId: number,
+  d: { competencia: string; fecha: string | null; lugar: string; nota: string },
+) {
+  const p = await sqlUno<{ titulo: string; slug: string; anterior: string; club: string }>(
+    `with antes as (select competencia from proyectos where id = $1)
+     update proyectos p set competencia = $2, competencia_fecha = $3::date, competencia_lugar = $4, competencia_nota = $5
+     from clubes c, antes
+     where p.id = $1 and c.id = p.club_id
+     returning p.titulo, p.slug, antes.competencia as anterior, c.nombre as club`,
+    [proyectoId, d.competencia, d.fecha, d.lugar, d.nota],
+  );
+  if (!p) return null;
+  const aportantes = await sql<{ email: string }>(
+    `select distinct a.email from aportes a join etapas e on e.id = a.etapa_id
+     where e.proyecto_id = $1 and a.estado = 'confirmado' and a.email <> ''`,
+    [proyectoId],
+  );
+  for (const a of aportantes)
+    await enviarCorreo(
+      a.email,
+      `Cambio en "${p.titulo}": la plata pasa a otra competencia`,
+      `${p.club} no va a competir en ${p.anterior || "la competencia prevista"}. ${d.nota}\n\n` +
+        `Lo que se juntó se usa para su próxima competencia: ${d.competencia}${d.lugar ? `, en ${d.lugar}` : ""}. ` +
+        `Se rinde igual, con resumen de los gastos y fotos.\n\nVer el proyecto: ${urlBase()}/proyectos/${p.slug}`,
+    );
+  return p;
+}
+
 export async function suspenderClub(id: number, suspendido: boolean) {
   await sql("update clubes set suspendido = $2 where id = $1", [id, suspendido]);
 }
@@ -287,4 +332,57 @@ export async function borrarMovimientoComision(id: number) {
     [id],
   );
   return f[0] ?? null;
+}
+
+// ───────────────────────── Datos personales ─────────────────────────
+
+export interface DatosDePersona {
+  aportes: number;
+  confirmados: number;
+  total: number;
+  nombres: string[];
+  socio: number | null;
+  correos: number;
+  baja: boolean;
+}
+
+/** Todo lo que el sitio guarda de una persona, buscando por su correo. */
+export async function datosDePersona(email: string): Promise<DatosDePersona> {
+  const e = email.trim().toLowerCase();
+  const a = await sqlUno<{ aportes: number; confirmados: number; total: number; nombres: string[] | null }>(
+    `select count(*)::int as aportes, (count(*) filter (where estado = 'confirmado'))::int as confirmados,
+       coalesce(sum(monto) filter (where estado = 'confirmado'), 0)::int as total,
+       array_agg(distinct trim(nombre || ' ' || apellido)) as nombres
+     from aportes where lower(email) = $1`,
+    [e],
+  );
+  const socio = await sqlUno<{ id: number }>("select id from socios where email = $1", [e]);
+  const correos = await sqlUno<{ n: number }>("select count(*)::int as n from correos where lower(para) = $1", [e]);
+  const baja = await sqlUno("select 1 as si from bajas_correo where email = $1", [e]);
+  return {
+    aportes: a?.aportes ?? 0,
+    confirmados: a?.confirmados ?? 0,
+    total: a?.total ?? 0,
+    nombres: a?.nombres ?? [],
+    socio: socio?.id ?? null,
+    correos: correos?.n ?? 0,
+    baja: Boolean(baja),
+  };
+}
+
+/**
+ * Borra los datos personales de una persona. Los aportes quedan, porque son parte de las cuentas
+ * del proyecto, pero sin nombre, DNI ni correo. No se puede deshacer.
+ */
+export async function borrarDatosDePersona(email: string) {
+  const e = email.trim().toLowerCase();
+  const aportes = await sql(
+    `update aportes set nombre = 'Aporte', apellido = 'anónimo', dni = '', email = '', anonimo = true
+     where lower(email) = $1 returning id`,
+    [e],
+  );
+  await sql("delete from socios where email = $1", [e]);
+  await sql("delete from correos where lower(para) = $1", [e]);
+  await sql("delete from aportes where estado = 'iniciado' and email = '' and nombre = 'Aporte' and apellido = 'anónimo'");
+  return aportes.length;
 }

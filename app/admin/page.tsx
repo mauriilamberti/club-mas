@@ -8,7 +8,7 @@ import { mercadoPagoActivo } from "@/lib/mercadopago";
 import { ESCENAS } from "@/components/escenas";
 import { Actualizar } from "@/components/panel";
 
-export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string }> }) {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string; bloqueo?: string }> }) {
   const [proyectos, rendiciones, clubes, t, porVencer, atrasadas] = await Promise.all([
     proyectosEnRevision(),
     rendicionesEnRevision(),
@@ -20,12 +20,17 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const esperan = t.proyectosPorRevisar + t.rendicionesPorRevisar;
   const etapasPorProyecto = await Promise.all(proyectos.map((p) => etapasDeProyecto(p.id)));
   const total = clubes.reduce((a, c) => a + c.recaudado, 0);
-  const { reiniciado, falta } = await searchParams;
+  const { reiniciado, falta, bloqueo } = await searchParams;
 
   return (
     <>
       <Actualizar segundos={15} />
       {reiniciado && <p className="nota fuerte">Listo: los datos de ejemplo volvieron al punto de partida.</p>}
+      {bloqueo && (
+        <p className="error" role="alert">
+          No se publicó. {bloqueo} Completalo en la ficha de la entidad, en Clubes, y volvé a publicar.
+        </p>
+      )}
       {falta && <p className="error" role="alert">Para pedir correcciones escribí qué tiene que corregir el club.</p>}
 
       <section className="columna">

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { salirSocio } from "@/app/acciones";
 import { NIVELES_SOCIO } from "@/lib/config";
 import { fechaLarga } from "@/lib/formato";
-import { beneficiosVigentes, socioActual } from "@/lib/socios";
+import { beneficiosVigentes, codigoCredencial, socioActual } from "@/lib/socios";
 import { Mases, TarjetaBeneficio } from "@/components/socios";
 
 export const metadata = { title: "Mi credencial", robots: { index: false } };
@@ -42,6 +42,14 @@ export default async function Credencial({ searchParams }: { searchParams: Promi
       <p className="chico" style={{ textAlign: "center" }}>
         Mostrá esta pantalla en el club o en el comercio para usar un beneficio.
       </p>
+      <div className="bloque" style={{ textAlign: "center", gap: 4 }}>
+        <p className="chico">Código de hoy</p>
+        <p style={{ fontSize: 28, fontWeight: 800, letterSpacing: 4 }}>{codigoCredencial(socio.id)}</p>
+        <p className="chico">
+          El comercio lo comprueba en <Link href="/socios/verificar" className="enlace">clubmas.ar/socios/verificar</Link> con tu
+          número de socio. Cambia todos los días, así que una captura vieja no sirve.
+        </p>
+      </div>
 
       <section className="columna">
         <h2 className="subtitulo">Tus beneficios</h2>

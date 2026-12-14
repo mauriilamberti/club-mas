@@ -32,6 +32,9 @@ import {
   crearPropuesta,
   crearUsuarioClub,
   definirClave,
+  faltaParaPublicar,
+  demasiadosIntentos,
+  demasiadasPropuestas,
 } from "@/lib/datos";
 import { enviarCorreo } from "@/lib/correo";
 import { avisarClub, avisarEquipo } from "@/lib/avisos";
@@ -39,7 +42,8 @@ import { calcularSobrante } from "@/lib/datos";
 import { hashClave } from "@/lib/claves";
 import { activacionValida, enlaceActivacion, enlaceRecuperacion, recuperacionValida } from "@/lib/invitaciones";
 import { avisarDevolucion, cambiarClave, claveActual, devolverRendicion, miembroParaRecuperar, registrar } from "@/lib/control";
-import { MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO } from "@/lib/config";
+import { DIAS_MINIMOS_A_COMPETENCIA, esDeportista, MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO, TIPOS_ENTIDAD } from "@/lib/config";
+import type { TipoEntidad } from "@/lib/config";
 import { pesos } from "@/lib/formato";
 import { crearPreferencia, mercadoPagoActivo } from "@/lib/mercadopago";
 import { abrirSesion, exigirAdmin, exigirClub, ingresar, miembroActual, salir } from "@/lib/sesion";
@@ -81,6 +85,8 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
   if (!nombre || !apellido) return { error: "Completá tu nombre y apellido." };
   if (dni.length < 7 || dni.length > 8) return { error: "Revisá el DNI: tiene que tener 7 u 8 números." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadosIntentos(email, dni))
+    return { error: "Hiciste varios intentos seguidos sin terminar el pago. Esperá un rato y probá de nuevo, o escribinos." };
 
   const id = await crearAporte({
     etapaId: proyecto.etapaAportesId,
@@ -240,7 +246,22 @@ export async function enviarProyecto(_: Estado, f: FormData): Promise<Estado> {
   if (etapas.some((e) => !e.titulo || e.presupuesto < 10000))
     return { error: "Cada etapa necesita qué se compra y un presupuesto de al menos $10.000." };
 
+  // Un deportista junta para una competencia concreta: hace falta saber cuál y cuándo.
+  const entidad = await clubPorId(m.clubId);
+  const competencia = texto(f, "competencia").slice(0, 100);
+  const competenciaFecha = texto(f, "competencia_fecha");
+  if (entidad && esDeportista(entidad.tipo)) {
+    if (!competencia) return { error: "Contá para qué competencia es la plata." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(competenciaFecha)) return { error: "Completá la fecha de la competencia." };
+    const dias = Math.round((new Date(competenciaFecha).getTime() - Date.now()) / 86400000);
+    if (dias < DIAS_MINIMOS_A_COMPETENCIA)
+      return { error: `La competencia tiene que ser al menos dentro de ${DIAS_MINIMOS_A_COMPETENCIA} días, para que haya tiempo de juntar.` };
+  }
+
   await crearProyecto(m.clubId, m.id, {
+    competencia: entidad && esDeportista(entidad.tipo) ? competencia : "",
+    competenciaFecha: entidad && esDeportista(entidad.tipo) ? competenciaFecha : null,
+    competenciaLugar: entidad && esDeportista(entidad.tipo) ? texto(f, "competencia_lugar").slice(0, 80) : "",
     titulo: titulo.slice(0, 80),
     necesidad: necesidad.slice(0, 50),
     descripcion: descripcion.slice(0, 600),
@@ -343,6 +364,8 @@ export async function publicarNota(_: Estado, f: FormData): Promise<Estado> {
 export async function accionPublicar(f: FormData) {
   const m = await exigirAdmin();
   const escena = texto(f, "escena");
+  const bloqueo = await faltaParaPublicar(Number(texto(f, "id")));
+  if (bloqueo) redirect(`/admin?bloqueo=${encodeURIComponent(bloqueo)}`);
   await publicarProyecto(Number(texto(f, "id")), escena in ESCENAS ? escena : "generica");
   await registrar(m, "Publicó un proyecto", texto(f, "titulo"));
   redirect("/admin");
@@ -410,11 +433,15 @@ export async function accionCrearClub(_: Estado, f: FormData): Promise<Estado> {
   await exigirAdmin();
   const nombre = texto(f, "nombre").slice(0, 80);
   if (nombre.length < 3) return { error: "Escribí el nombre de la entidad." };
+  const tipo = texto(f, "tipo") || "club";
+  if (esDeportista(tipo) && !texto(f, "disciplina")) return { error: "Escribí la disciplina del deportista." };
   await crearClub({
     nombre,
     ligaId: Number(texto(f, "liga")) || null,
     barrio: texto(f, "barrio").slice(0, 60),
     ciudad: texto(f, "ciudad").slice(0, 60),
+    tipo: tipo in TIPOS_ENTIDAD ? (tipo as TipoEntidad) : "club",
+    disciplina: texto(f, "disciplina").slice(0, 60),
   });
   redirect("/admin/clubes?ok=club");
 }
@@ -476,6 +503,8 @@ export async function enviarPropuesta(_: Estado, f: FormData): Promise<Estado> {
   if (!nombreVisible) return { error: "Escribí el nombre de la empresa." };
   if (!contacto) return { error: "Decinos con quién hablar." };
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadasPropuestas(proyecto.id, email))
+    return { error: "Ya recibimos varias propuestas hoy. Si necesitás mandar otra, escribinos por correo." };
   await crearPropuesta(proyecto.id, {
     tipo,
     monto,

@@ -38,12 +38,27 @@ insert into notas_club (club_id, fecha, texto) values
   (3, current_date - 3, 'Se colocaron los arcos nuevos en la cancha auxiliar.');
 
 -- Usuarios de ejemplo. La clave se carga al iniciar la demo (ver lib/db.ts).
+-- Deportistas independientes (personas inventadas para la demo)
+insert into clubes (id, slug, nombre, barrio, ciudad, historia, conduccion, actividades, alias, titular, cuit,
+  tipo, disciplina, aval_entidad, aval_contacto, identidad_verificada) values
+  (4, 'abril-choque', 'Abril Choque', '', 'Palpalá',
+   'Tengo 22 años y corro en mountain bike desde los 14. Entreno en los cerros de Palpalá antes de ir a trabajar. (Deportista de ejemplo, inventada para la demo.)',
+   'Me entrena Sergio Llanos, de la escuela de ciclismo del barrio. (Nombre de ejemplo.)',
+   'Campeona provincial 2025 en cross country. Este año clasifiqué al Campeonato Argentino. (Datos de ejemplo.)',
+   'abril.choque.demo', 'Abril Choque (ejemplo)', '27-00000000-0',
+   'deportista', 'Ciclismo de montaña', 'Asociación Jujeña de Ciclismo (ejemplo)', 'Secretaría de la asociación, 388 000 0000', true),
+  (5, 'sosa-y-farfan', 'Brisa Sosa y Milagros Farfán', '', 'San Salvador de Jujuy',
+   'Jugamos juntas al beach vóley desde el secundario. (Pareja de ejemplo, inventada para la demo.)',
+   '', '', '', '', '',
+   'pareja', 'Beach vóley', '', '', false);
+
 insert into miembros (id, email, nombre, rol, club_id) values
   (1, 'equipo@clubmas.demo', 'Equipo Club +', 'admin', null),
   (2, 'gorriti@clubmas.demo', 'Daniel Tolaba', 'club', 1),
   (3, 'rosa@clubmas.demo', 'Rosa Vilte', 'club', 1),
   (4, 'ceibo@clubmas.demo', 'Elena Cruz', 'club', 2),
-  (5, 'lapachos@clubmas.demo', 'Luis Gutiérrez', 'club', 3);
+  (5, 'lapachos@clubmas.demo', 'Luis Gutiérrez', 'club', 3),
+  (6, 'deportista@clubmas.demo', 'Abril Choque', 'club', 4);
 
 insert into proyectos (id, slug, club_id, titulo, necesidad, descripcion, escena, estado, creado_por, creado_el, publicado_el) values
   (1, 'luces-gorriti', 1, 'Luces para la cancha de inferiores', 'prender las luces',
@@ -56,7 +71,16 @@ insert into proyectos (id, slug, club_id, titulo, necesidad, descripcion, escena
    'La cancha auxiliar no tenía arcos reglamentarios. Con la primera etapa ya se compraron y colocaron. Ahora faltan las redes y la pintura de las líneas.',
    'arco', 'publicado', 5, now() - interval '60 days', now() - interval '58 days');
 
+insert into proyectos (id, slug, club_id, titulo, necesidad, descripcion, escena, estado, creado_por, creado_el, publicado_el,
+  competencia, competencia_fecha, competencia_lugar) values
+  (4, 'viaje-abril-choque', 4, 'Viaje al Campeonato Argentino', 'llegar al Argentino',
+   'Clasifiqué al Campeonato Argentino de cross country y no llego con los gastos. Con esta etapa pago los pasajes y la inscripción; con la siguiente, el alojamiento y los repuestos de la bici.',
+   'generica', 'publicado', 6, now() - interval '9 days', now() - interval '7 days',
+   'Campeonato Argentino de Cross Country', current_date + 30, 'San Juan');
+
 insert into etapas (id, proyecto_id, numero, titulo, presupuesto, meta, arrastre, estado, abierta_el, fecha_limite) values
+  (7, 4, 1, 'Pasajes e inscripción', 250000, 295000, 0, 'en_curso', now() - interval '7 days', current_date + 23),
+  (8, 4, 2, 'Alojamiento y repuestos', 150000, 177000, 0, 'pendiente', null, null),
   (1, 1, 1, 'Postes y cableado', 500000, 590000, 0, 'en_curso', now() - interval '12 days', current_date + 18),
   (2, 1, 2, 'Reflectores', 400000, 472000, 0, 'pendiente', null, null),
   (3, 2, 1, 'Camisetas', 300000, 354000, 0, 'en_curso', now() - interval '6 days', current_date + 24),
@@ -77,7 +101,7 @@ select e.etapa_id,
   'confirmado',
   now() - (n * e.paso) * interval '1 hour',
   now() - (n * e.paso) * interval '1 hour'
-from (values (1, 55, 5), (3, 12, 11), (5, 44, 14), (6, 5, 40)) as e(etapa_id, cantidad, paso),
+from (values (1, 55, 5), (3, 12, 11), (5, 44, 14), (6, 5, 40), (7, 21, 7)) as e(etapa_id, cantidad, paso),
   generate_series(1, 55) as n
 where n <= e.cantidad;
 

@@ -2,7 +2,8 @@ import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
 import { avisarClub, avisarEquipo, tareasProgramadas } from "./avisos";
-import { comisionDe, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
+import type { TipoEntidad } from "./config";
+import { comisionDe, DIAS_ANTES_DE_COMPETIR, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
 import { pesos, slugificar } from "./formato";
 
 // ───────────────────────── Tipos ─────────────────────────
@@ -44,6 +45,13 @@ export interface Proyecto {
   /** Se puede aportar ahora. */
   abierta: boolean;
   /** Etapa a la que se suman los aportes nuevos: la actual, o la siguiente si la actual ya llegó a la meta. */
+  clubTipo: TipoEntidad;
+  clubDisciplina: string;
+  clubAval: string;
+  competencia: string;
+  competenciaFecha: string | null;
+  competenciaLugar: string;
+  competenciaNota: string;
   /** Sobrante que vino de la etapa anterior (ya pagó comisión). */
   arrastre: number;
   etapaAportesId: number;
@@ -109,6 +117,13 @@ export interface Club {
   ligaSlug: string | null;
   ligaId: number | null;
   suspendido: boolean;
+  tipo: TipoEntidad;
+  disciplina: string;
+  avalEntidad: string;
+  avalContacto: string;
+  identidadVerificada: boolean;
+  menor: boolean;
+  tutor: string;
 }
 
 export interface Rendicion {
@@ -137,7 +152,8 @@ type F = Record<string, any>;
 
 const SELECT_PROYECTO = `
   select p.id, p.slug, p.titulo, p.necesidad, p.descripcion, p.escena, p.estado, p.observaciones,
-    c.suspendido as club_suspendido, e.extendida as etapa_extendida,
+    c.suspendido as club_suspendido, c.tipo as club_tipo, c.disciplina as club_disciplina, c.aval_entidad as club_aval,
+    p.competencia, p.competencia_fecha::text as competencia_fecha, p.competencia_lugar, p.competencia_nota, e.extendida as etapa_extendida,
     c.id as club_id, c.slug as club_slug, c.nombre as club_nombre, c.escudo_id as club_escudo_id,
     e.id as etapa_id, e.numero as etapa_numero, e.titulo as etapa_titulo, e.estado as etapa_estado,
     e.meta, e.arrastre, e.fecha_limite::text as fecha_limite,
@@ -201,6 +217,13 @@ function aProyecto(f: F): Proyecto {
     vencida,
     abierta: f.estado === "publicado" && !f.club_suspendido && (enCurso || adelanta),
     arrastre: Number(f.arrastre),
+    clubTipo: f.club_tipo,
+    clubDisciplina: f.club_disciplina,
+    clubAval: f.club_aval,
+    competencia: f.competencia,
+    competenciaFecha: f.competencia_fecha,
+    competenciaLugar: f.competencia_lugar,
+    competenciaNota: f.competencia_nota,
     etapaAportesId: adelanta ? f.siguiente_id : f.etapa_id,
     adelanta,
     adelantado: adelanta ? Number(f.adelantado) : 0,
@@ -307,7 +330,8 @@ export async function ligaPorSlug(slug: string) {
 
 const SELECT_CLUB = `
   select c.id, c.slug, c.nombre, c.barrio, c.ciudad, c.historia, c.conduccion, c.actividades, c.escudo_id,
-    c.alias, c.titular, c.cuit, c.suspendido, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
+    c.alias, c.titular, c.cuit, c.suspendido, c.tipo, c.disciplina, c.aval_entidad, c.aval_contacto,
+    c.identidad_verificada, c.menor, c.tutor, c.liga_id, l.nombre as liga_nombre, l.slug as liga_slug
   from clubes c left join ligas l on l.id = c.liga_id`;
 
 function aClub(f: F): Club {
@@ -328,7 +352,20 @@ function aClub(f: F): Club {
     ligaSlug: f.liga_slug,
     ligaId: f.liga_id,
     suspendido: Boolean(f.suspendido),
+    tipo: f.tipo,
+    disciplina: f.disciplina,
+    avalEntidad: f.aval_entidad,
+    avalContacto: f.aval_contacto,
+    identidadVerificada: Boolean(f.identidad_verificada),
+    menor: Boolean(f.menor),
+    tutor: f.tutor,
   };
+}
+
+/** Deportistas independientes que se listan en el inicio: solo los que ya tienen la identidad verificada. */
+export async function deportistas() {
+  const filas = await sql<F>(`${SELECT_CLUB} where c.tipo <> 'club' and c.identidad_verificada and not c.suspendido order by c.nombre`);
+  return filas.map(aClub);
 }
 
 export async function clubPorSlug(slug: string) {
@@ -494,6 +531,27 @@ export async function aportesDeProyectoActivo(p: Proyecto, estado: Aporte["estad
   return [...(await aportesDeEtapa(p.etapaAportesId, estado)), ...actuales];
 }
 
+/** Freno contra abuso: demasiados intentos de aporte con el mismo correo o DNI en una hora. */
+export async function demasiadosIntentos(email: string, dni: string) {
+  const f = await sqlUno<{ n: number }>(
+    `select count(*)::int as n from aportes
+     where creado_el > now() - interval '1 hour' and estado in ('iniciado', 'pendiente')
+       and (lower(email) = $1 or (dni <> '' and dni = $2))`,
+    [email.toLowerCase(), dni],
+  );
+  return (f?.n ?? 0) >= 6;
+}
+
+/** Freno contra abuso en el formulario de empresas: por correo y por proyecto, en un día. */
+export async function demasiadasPropuestas(proyectoId: number, email: string) {
+  const f = await sqlUno<{ suyas: number; todas: number }>(
+    `select (count(*) filter (where lower(email) = $2))::int as suyas, (count(*) filter (where proyecto_id = $1))::int as todas
+     from propuestas_empresa where creado_el > now() - interval '1 day'`,
+    [proyectoId, email.toLowerCase()],
+  );
+  return (f?.suyas ?? 0) >= 3 || (f?.todas ?? 0) >= 20;
+}
+
 export interface DatosAporte {
   etapaId: number;
   monto: number;
@@ -626,6 +684,9 @@ export interface DatosProyecto {
   necesidad: string;
   descripcion: string;
   etapas: { titulo: string; presupuesto: number }[];
+  competencia?: string;
+  competenciaFecha?: string | null;
+  competenciaLugar?: string;
 }
 
 /** El club carga un proyecto y lo manda a revisión de Club +. */
@@ -634,9 +695,9 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
   let slug = slugificar(`${d.titulo} ${club!.slug}`);
   if (await sqlUno("select 1 from proyectos where slug = $1", [slug])) slug += "-" + Date.now().toString(36).slice(-4);
   const p = await sqlUno<{ id: number }>(
-    `insert into proyectos (slug, club_id, titulo, necesidad, descripcion, estado, creado_por)
-     values ($1, $2, $3, $4, $5, 'en_revision', $6) returning id`,
-    [slug, clubId, d.titulo, d.necesidad, d.descripcion, miembroId],
+    `insert into proyectos (slug, club_id, titulo, necesidad, descripcion, estado, creado_por, competencia, competencia_fecha, competencia_lugar)
+     values ($1, $2, $3, $4, $5, 'en_revision', $6, $7, $8::date, $9) returning id`,
+    [slug, clubId, d.titulo, d.necesidad, d.descripcion, miembroId, d.competencia ?? "", d.competenciaFecha ?? null, d.competenciaLugar ?? ""],
   );
   let n = 1;
   for (const e of d.etapas) {
@@ -722,6 +783,21 @@ export async function proyectosEnRevision() {
 }
 
 /** Club + aprueba el proyecto: se publica y se abre la etapa 1 con su plazo. */
+/** Qué le falta a la entidad para que su proyecto se pueda publicar. Vacío si está todo. */
+export async function faltaParaPublicar(proyectoId: number) {
+  const c = await sqlUno<F>(
+    `select c.tipo, c.identidad_verificada, c.aval_entidad, c.menor, c.tutor, c.alias
+     from proyectos p join clubes c on c.id = p.club_id where p.id = $1`,
+    [proyectoId],
+  );
+  if (!c) return "No encontramos el proyecto.";
+  if (c.tipo === "club") return "";
+  if (!c.identidad_verificada) return "Falta verificar la identidad del deportista.";
+  if (!c.aval_entidad) return "Falta el aval de una federación, asociación o club.";
+  if (c.menor && !c.tutor) return "Es menor de edad y falta el tutor a cargo.";
+  return "";
+}
+
 export async function publicarProyecto(proyectoId: number, escena: string) {
   const p = await sqlUno<{ id: number }>(
     "update proyectos set estado = 'publicado', escena = $2, publicado_el = now() where id = $1 and estado = 'en_revision' returning id",
@@ -744,7 +820,10 @@ export async function devolverProyecto(proyectoId: number, observaciones = "") {
 async function abrirEtapa(proyectoId: number, numero: number, arrastre: number) {
   const f = await sqlUno<{ id: number }>(
     `update etapas set estado = 'en_curso', abierta_el = now(), arrastre = $3,
-       fecha_limite = current_date + ${DIAS_POR_ETAPA}
+       fecha_limite = coalesce(
+         (select greatest(current_date + 1, least(current_date + ${DIAS_POR_ETAPA}, p.competencia_fecha - ${DIAS_ANTES_DE_COMPETIR}))
+          from proyectos p where p.id = $1 and p.competencia_fecha is not null),
+         current_date + ${DIAS_POR_ETAPA})
      where proyecto_id = $1 and numero = $2 and estado = 'pendiente' returning id`,
     [proyectoId, numero, arrastre],
   );
@@ -937,10 +1016,10 @@ export async function crearLiga(nombre: string, descripcion: string) {
   ]);
 }
 
-export async function crearClub(d: { nombre: string; ligaId: number | null; barrio: string; ciudad: string }) {
+export async function crearClub(d: { nombre: string; ligaId: number | null; barrio: string; ciudad: string; tipo?: TipoEntidad; disciplina?: string }) {
   const fila = await sqlUno<{ id: number }>(
-    "insert into clubes (slug, liga_id, nombre, barrio, ciudad) values ($1, $2, $3, $4, $5) returning id",
-    [await slugLibre("clubes", d.nombre), d.ligaId, d.nombre, d.barrio, d.ciudad],
+    "insert into clubes (slug, liga_id, nombre, barrio, ciudad, tipo, disciplina) values ($1, $2, $3, $4, $5, $6, $7) returning id",
+    [await slugLibre("clubes", d.nombre), d.ligaId, d.nombre, d.barrio, d.ciudad, d.tipo ?? "club", d.disciplina ?? ""],
   );
   return fila!.id;
 }
@@ -990,7 +1069,7 @@ export const ESTADOS_APORTE: Record<string, string> = {
   anulado: "Anulado",
 };
 
-export async function buscarAportes(f: { q?: string; estado?: string; clubId?: number }, limite = 100) {
+export async function buscarAportes(f: { q?: string; estado?: string; clubId?: number; medio?: string }, limite = 100) {
   const donde: string[] = [];
   const valores: unknown[] = [];
   const q = (f.q ?? "").trim();
@@ -1002,6 +1081,10 @@ export async function buscarAportes(f: { q?: string; estado?: string; clubId?: n
   if (f.estado && f.estado in ESTADOS_APORTE) {
     valores.push(f.estado);
     donde.push(`a.estado = $${valores.length}`);
+  }
+  if (f.medio && ["mercadopago", "transferencia", "efectivo"].includes(f.medio)) {
+    valores.push(f.medio);
+    donde.push(`a.medio = $${valores.length}`);
   }
   if (f.clubId) {
     valores.push(f.clubId);
@@ -1031,6 +1114,7 @@ export const ESTADOS_PROPUESTA: Record<string, string> = {
   nueva: "Nueva",
   contactada: "Contactada",
   acordada: "Acordada",
+  pagada: "Pagada",
   descartada: "Descartada",
 };
 
@@ -1049,6 +1133,11 @@ export interface Propuesta {
   proyecto: string;
   slug: string;
   club: string;
+  proyecto_id: number;
+  pagado: number | null;
+  pagada_el: Date | null;
+  /** En una igualación acordada: lo que lleva igualado hasta ahora. */
+  igualado: number;
 }
 
 export async function crearPropuesta(
@@ -1068,14 +1157,44 @@ export async function crearPropuesta(
 
 export async function propuestas() {
   return sql<Propuesta>(
-    `select pe.*, p.titulo as proyecto, p.slug, c.nombre as club
+    `select pe.*, p.titulo as proyecto, p.slug, c.nombre as club,
+       least(pe.monto, coalesce((
+         select sum(a.monto) from aportes a join etapas e on e.id = a.etapa_id
+         where e.proyecto_id = pe.proyecto_id and a.estado = 'confirmado' and a.aportante = 'persona'
+           and a.confirmado_el >= pe.acordada_el), 0))::int as igualado
      from propuestas_empresa pe join proyectos p on p.id = pe.proyecto_id join clubes c on c.id = p.club_id
      order by (pe.estado = 'nueva') desc, pe.creado_el desc`,
   );
 }
 
+/**
+ * La empresa transfirió: entra como aporte confirmado en la etapa que está juntando y la propuesta
+ * queda pagada. En una igualación, eso la cierra. Devuelve un texto de error o null.
+ */
+export async function registrarPagoEmpresa(id: number, monto: number, miembroId: number) {
+  const pe = await sqlUno<F>("select * from propuestas_empresa where id = $1 and estado = 'acordada'", [id]);
+  if (!pe) return "La propuesta tiene que estar acordada para registrar el pago.";
+  const p = await proyectoPorId(pe.proyecto_id);
+  if (!p || !(p.abierta || p.etapaEstado === "en_curso")) return "El proyecto no tiene una etapa juntando plata: no hay dónde sumar el pago.";
+  const aporteId = await crearAporte({
+    etapaId: p.etapaAportesId,
+    monto,
+    nombre: pe.nombre_visible,
+    apellido: "",
+    dni: "",
+    email: pe.email,
+    anonimo: false,
+    medio: "transferencia",
+    aportante: "empresa",
+  });
+  await sql("update aportes set cargado_por = $2 where id = $1", [aporteId, miembroId]);
+  await sql("update propuestas_empresa set estado = 'pagada', pagado = $2, pagada_el = now(), aporte_id = $3 where id = $1", [id, monto, aporteId]);
+  await confirmarAporte(aporteId, { miembroId });
+  return null;
+}
+
 export async function cambiarEstadoPropuesta(id: number, estado: string) {
-  if (!(estado in ESTADOS_PROPUESTA)) return;
+  if (!(estado in ESTADOS_PROPUESTA) || estado === "pagada") return;
   await sql(
     `update propuestas_empresa set estado = $2,
        acordada_el = case when $2 = 'acordada' then coalesce(acordada_el, now()) else acordada_el end
@@ -1087,7 +1206,7 @@ export async function cambiarEstadoPropuesta(id: number, estado: string) {
 export interface EmpresasDeProyecto {
   patrocinador: string | null;
   /** Igualación acordada: la empresa pone lo mismo que la gente, hasta el tope. */
-  igualacion: { nombre: string; tope: number; igualado: number } | null;
+  igualacion: { nombre: string; tope: number; igualado: number; cerrada: boolean } | null;
 }
 
 /**
@@ -1095,20 +1214,20 @@ export interface EmpresasDeProyecto {
  * Lo igualado es una promesa: sube la barra recién cuando la empresa transfiere y el club lo confirma.
  */
 export async function empresasDeProyecto(proyectoId: number): Promise<EmpresasDeProyecto> {
-  const filas = await sql<{ tipo: string; nombre: string; tope: number; igualado: number }>(
-    `select pe.tipo, pe.nombre_visible as nombre, pe.monto as tope,
-       least(pe.monto, coalesce((
+  const filas = await sql<{ tipo: string; nombre: string; tope: number; igualado: number; pagada: boolean }>(
+    `select pe.tipo, pe.nombre_visible as nombre, pe.monto as tope, (pe.estado = 'pagada') as pagada,
+       case when pe.estado = 'pagada' then pe.pagado else least(pe.monto, coalesce((
          select sum(a.monto) from aportes a join etapas e on e.id = a.etapa_id
          where e.proyecto_id = pe.proyecto_id and a.estado = 'confirmado' and a.aportante = 'persona'
-           and a.confirmado_el >= pe.acordada_el), 0))::int as igualado
+           and a.confirmado_el >= pe.acordada_el), 0)) end::int as igualado
      from propuestas_empresa pe
-     where pe.proyecto_id = $1 and pe.estado = 'acordada' and pe.tipo in ('patrocinio', 'igualacion')
+     where pe.proyecto_id = $1 and pe.estado in ('acordada', 'pagada') and pe.tipo in ('patrocinio', 'igualacion')
      order by pe.acordada_el`,
     [proyectoId],
   );
   const ig = filas.find((f) => f.tipo === "igualacion");
   return {
     patrocinador: filas.find((f) => f.tipo === "patrocinio")?.nombre ?? null,
-    igualacion: ig ? { nombre: ig.nombre, tope: ig.tope, igualado: ig.igualado } : null,
+    igualacion: ig ? { nombre: ig.nombre, tope: ig.tope, igualado: ig.igualado, cerrada: Boolean(ig.pagada) } : null,
   };
 }

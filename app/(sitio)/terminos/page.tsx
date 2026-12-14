@@ -23,6 +23,12 @@ const secciones: [string, string[]][] = [
     "Si Club + cancela un proyecto, el club rinde lo que compró con lo recaudado hasta ese momento.",
     "Si sobra plata de una etapa, pasa a la siguiente del mismo proyecto. Si sobra en la última, queda en el club, que declara en la rendición en qué la va a usar.",
   ]],
+  ["Deportistas independientes", [
+    "Además de clubes, pueden publicar proyectos deportistas que compiten por su cuenta, solos o en pareja. Club + verifica su identidad y exige el aval de una federación, asociación, club o escuela antes de publicar.",
+    "Si el deportista es menor de edad, el proyecto lo lleva su madre, padre o tutor, y la cuenta donde entra la plata está a su nombre.",
+    "El proyecto de un deportista es para una competencia concreta. Si la competencia no se hace o el deportista no viaja, lo recaudado pasa a su próxima competencia, se informa en la página del proyecto y se avisa a quienes aportaron. Se rinde igual.",
+    "Todo lo que estos términos dicen del club vale también para el deportista independiente.",
+  ]],
   ["Obligaciones del club", [
     "El club se compromete a usar lo recaudado solo para el proyecto publicado, a comprar lo presupuestado y a rendir cada etapa con el resumen de la compra, la factura y fotos del resultado.",
     "Club + revisa el presupuesto antes de publicar un proyecto y la rendición antes de abrir la etapa siguiente. Sin rendición aprobada no se abre una etapa nueva. Ante un incumplimiento, Club + puede suspender o dar de baja al club.",

@@ -15,6 +15,15 @@ export const MINIMO_PARA_EXTENDER = 0.7;
 export const HORAS_DEVOLUCION = 48;
 export const DIAS_POR_ETAPA = 30;
 
+/** Quién puede publicar proyectos: un club, o un deportista independiente (solo o en pareja). */
+export const TIPOS_ENTIDAD = { club: "Club", deportista: "Deportista independiente", pareja: "Pareja o dupla" } as const;
+export type TipoEntidad = keyof typeof TIPOS_ENTIDAD;
+export const esDeportista = (tipo: string) => tipo === "deportista" || tipo === "pareja";
+/** La etapa de un deportista cierra estos días antes de la competencia, para que llegue a comprar. */
+export const DIAS_ANTES_DE_COMPETIR = 7;
+/** Al cargar el proyecto, la competencia tiene que estar al menos a estos días. */
+export const DIAS_MINIMOS_A_COMPETENCIA = 15;
+
 /** Comisión que Club + cobra al club sobre lo recaudado. */
 export const COMISION = 0.1;
 
