@@ -14,6 +14,7 @@ export default async function SitioLayout({ children }: { children: React.ReactN
           <Link href="/#ligas" className="solo-escritorio">Ligas y clubes</Link>
           <Link href="/#deportistas" className="solo-escritorio">Deportistas</Link>
           <Link href="/como-funciona" className="solo-escritorio">Cómo funciona</Link>
+          <Link href="/servicios" className="solo-escritorio">Servicios</Link>
           <Link href="/socios">Socios</Link>
           {miembro && <Link href={miembro.rol === "admin" ? "/admin" : "/panel"} className="azul">Mi panel</Link>}
         </nav>
@@ -28,6 +29,7 @@ export default async function SitioLayout({ children }: { children: React.ReactN
           <nav>
             <Link href="/como-funciona">Cómo funciona</Link>
             <Link href="/socios">Club + Socios</Link>
+            <Link href="/servicios">Club + Servicios</Link>
             <Link href="/preguntas">Preguntas</Link>
             <Link href="/privacidad">Privacidad</Link>
             <Link href="/terminos">Términos</Link>

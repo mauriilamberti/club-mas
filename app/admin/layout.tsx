@@ -24,6 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           ["/admin/clubes", "Clubes"],
           ["/admin/comisiones", "Comisiones"],
           ["/admin/empresas", "Empresas"],
+          ["/admin/servicios", "Servicios"],
           ["/admin/socios", "Socios"],
           ["/admin/equipo", "Equipo"],
           ["/admin/datos", "Datos"],

@@ -64,6 +64,7 @@ import {
   resolverBeneficio,
 } from "@/lib/socios";
 import { ESCENAS } from "@/components/escenas";
+import { actualizarConsulta, crearConsulta, demasiadasConsultas, ESTADOS_CONSULTA, NECESIDADES, TIPOS_CONSULTA } from "@/lib/servicios";
 
 export interface Estado {
   error?: string;
@@ -756,4 +757,38 @@ async function miembroDePanel() {
   if (m.rol === "admin") return { rol: "admin" as const, clubId: 0 };
   if (!m.clubId) redirect("/ingresar");
   return { rol: "club" as const, clubId: m.clubId };
+}
+
+// ───────────────────────── Club + Servicios ─────────────────────────
+
+/** Una entidad pide que la contacten para ordenar sus papeles y sus cuentas. */
+export async function enviarConsultaServicio(_: Estado, f: FormData): Promise<Estado> {
+  if (esRobot(f)) return RECHAZO_ROBOT;
+  const entidad = texto(f, "entidad").slice(0, 100);
+  const contacto = texto(f, "contacto").slice(0, 80);
+  const email = texto(f, "email").slice(0, 120);
+  const tipo = texto(f, "tipo");
+  if (!entidad) return { error: "Escribí el nombre del club o la entidad." };
+  if (!contacto) return { error: "Decinos con quién hablar." };
+  if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await demasiadasConsultas(email)) return { error: "Ya recibimos tu consulta. Si necesitás sumar algo, respondé el correo que te mandemos." };
+  await crearConsulta({
+    entidad,
+    tipo: tipo in TIPOS_CONSULTA ? tipo : "club",
+    ciudad: texto(f, "ciudad").slice(0, 60),
+    contacto,
+    email,
+    telefono: texto(f, "telefono").slice(0, 30),
+    necesita: f.getAll("necesita").map(String).filter((n) => n in NECESIDADES).join(","),
+    mensaje: texto(f, "mensaje").slice(0, 800),
+  });
+  redirect("/servicios?enviada=1#consulta");
+}
+
+export async function accionConsultaServicio(f: FormData) {
+  const m = await exigirAdmin();
+  const estado = texto(f, "estado");
+  await actualizarConsulta(Number(texto(f, "id")), estado, texto(f, "nota").slice(0, 500));
+  await registrar(m, "Actualizó una consulta de Club + Servicios", `${texto(f, "entidad")}: ${ESTADOS_CONSULTA[estado] ?? estado}`);
+  redirect("/admin/servicios?ok=1");
 }

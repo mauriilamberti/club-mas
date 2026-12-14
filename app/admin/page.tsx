@@ -6,6 +6,7 @@ import { usaBaseLocal } from "@/lib/db";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { mercadoPagoActivo } from "@/lib/mercadopago";
 import { ESCENAS } from "@/components/escenas";
+import { consultasNuevas } from "@/lib/servicios";
 import { Actualizar } from "@/components/panel";
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string; bloqueo?: string }> }) {
@@ -51,6 +52,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           <div className="fila">
             <span className="gris">Propuestas de empresas sin contactar</span>
             <Link href="/admin/empresas" className="fuerte">{t.propuestasNuevas}</Link>
+          </div>
+          <div className="fila">
+            <span className="gris">Consultas de Club + Servicios sin contactar</span>
+            <Link href="/admin/servicios" className="fuerte">{await consultasNuevas()}</Link>
           </div>
         </div>
       </section>

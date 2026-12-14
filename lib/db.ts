@@ -22,6 +22,7 @@ interface Motor {
 }
 
 const TABLAS = [
+  "consultas_servicio",
   "imagenes_proyecto",
   "movimientos_comision",
   "historial",
@@ -63,6 +64,7 @@ const MIGRACIONES: [string, string, string?][] = [
     "not exists (select 1 from information_schema.columns where table_name = 'propuestas_empresa' and column_name = 'pagada_el')",
   ],
   ["0009_detalle_perfil.sql", "to_regclass('public.imagenes_proyecto') is null", "ejemplos-0009"],
+  ["0010_servicios.sql", "to_regclass('public.consultas_servicio') is null"],
 ];
 
 function bloqueDeEjemplos(nombre: string) {

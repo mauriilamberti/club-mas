@@ -53,6 +53,9 @@ export default async function Ingresar() {
           </p>
         </div>
       )}
+      <p className="chico">
+        ¿Tu club tiene los papeles atrasados? Mirá <Link href="/servicios" className="enlace">Club + Servicios</Link>.
+      </p>
     </div>
   );
 }
