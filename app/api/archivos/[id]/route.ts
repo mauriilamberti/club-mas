@@ -19,7 +19,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   }
   const contenido = Buffer.from(archivo.contenido);
   // Lo que se guardó antes de la revisión de contenido se vuelve a mirar acá.
-  const tipo = tipoReal(contenido);
+  // Los escudos de ejemplo son dibujos SVG que cargó el propio sitio: se muestran como imagen (ahí no corre código).
+  // Subir un SVG nuevo no está permitido.
+  const svgPropio = archivo.publico && archivo.tipo === "image/svg+xml" && tipoReal(contenido) === null;
+  const tipo = svgPropio ? "image/svg+xml" : tipoReal(contenido);
   const esImagen = tipo !== null && tipo !== "application/pdf";
   const nombre = (tipo ? archivo.nombre : "archivo.bin").replace(/[^\w.\-]/g, "_");
   return new Response(contenido, {
