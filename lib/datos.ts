@@ -1,6 +1,7 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
+import { limpiarArchivo, PESO_MAXIMO } from "./archivos";
 import { avisarClub, avisarEquipo, tareasProgramadas } from "./avisos";
 import type { TipoEntidad } from "./config";
 import { comisionDe, DIAS_ANTES_DE_COMPETIR, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
@@ -429,19 +430,22 @@ export async function agregarNota(clubId: number, texto: string) {
 
 // ───────────────────────── Archivos ─────────────────────────
 
-const TIPOS_PERMITIDOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-const PESO_MAXIMO = 4 * 1024 * 1024;
+/** Tope de subidas por hora en todo el sitio: si se supera, alguien está abusando y se frena. */
+const SUBIDAS_POR_HORA = 300;
 
-/** Guarda un archivo subido. Devuelve su id, o null si no vino archivo. */
+/**
+ * Guarda un archivo subido, ya revisado y limpio (ver lib/archivos.ts).
+ * Devuelve su id, o null si no vino archivo.
+ */
 export async function guardarArchivo(archivo: FormDataEntryValue | null, publico: boolean, soloImagen = false) {
   if (!archivo || typeof archivo === "string" || archivo.size === 0) return null;
-  if (soloImagen && archivo.type === "application/pdf") throw new Error("Tiene que ser una imagen (JPG, PNG o WebP).");
-  if (!TIPOS_PERMITIDOS.includes(archivo.type)) throw new Error("El archivo tiene que ser una foto (JPG, PNG) o un PDF.");
   if (archivo.size > PESO_MAXIMO) throw new Error("El archivo pesa más de 4 MB.");
-  const contenido = Buffer.from(await archivo.arrayBuffer());
+  const recientes = await sqlUno<{ n: number }>("select count(*)::int as n from archivos where creado_el > now() - interval '1 hour'");
+  if ((recientes?.n ?? 0) >= SUBIDAS_POR_HORA) throw new Error("Estamos recibiendo demasiados archivos. Probá de nuevo en un rato.");
+  const limpio = await limpiarArchivo(Buffer.from(await archivo.arrayBuffer()), { soloImagen });
   const f = await sqlUno<{ id: string }>(
     "insert into archivos (nombre, tipo, publico, contenido) values ($1, $2, $3, $4) returning id",
-    [archivo.name.slice(0, 120), archivo.type, publico, contenido],
+    [limpio.nombre, limpio.tipo, publico, limpio.contenido],
   );
   return f!.id;
 }

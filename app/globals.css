@@ -1373,3 +1373,12 @@ a.club-chico {
   font-size: 12px;
   opacity: 0.75;
 }
+
+/* Campo trampa para robots: fuera de la vista y del teclado. */
+.trampa {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
