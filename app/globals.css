@@ -1727,3 +1727,14 @@ a.club-chico {
   font-size: 14px;
   font-weight: 600;
 }
+
+/* ── Vista previa de un correo ── */
+iframe.vista-correo {
+  display: block;
+  width: 100%;
+  height: 640px;
+  border: 1px solid var(--linea);
+  border-radius: 12px;
+  background: var(--fondo-suave);
+  margin-bottom: 16px;
+}

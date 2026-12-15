@@ -24,6 +24,7 @@ import {
   suspenderClub,
 } from "@/lib/control";
 import { enviarCorreo } from "@/lib/correo";
+import * as plantillas from "@/lib/plantillas";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { TIPOS_ENTIDAD } from "@/lib/config";
 import { enlaceActivacion } from "@/lib/invitaciones";
@@ -61,6 +62,10 @@ export async function adminAnularAporte(_: Estado, f: FormData): Promise<Estado>
   if (!aporte || aporte.estado !== "confirmado") return { error: "Solo se anula un aporte confirmado." };
   if (!motivo) return { error: "Escribí por qué se anula. Queda en el historial." };
   await anularAporte(aporte.id, motivo);
+  await enviarCorreo(
+    aporte.email,
+    plantillas.aporteAnulado({ nombre: aporte.nombre, monto: aporte.monto, proyecto: aporte.proyectoTitulo, entidad: aporte.clubNombre, motivo }),
+  );
   await registrar(m, "Anuló un aporte", `${aporte.nombre} ${aporte.apellido}, ${pesos(aporte.monto)}, ${aporte.clubNombre}: ${motivo}`);
   redirect(`/admin/aportes/${aporte.id}?ok=1`);
 }
@@ -172,11 +177,7 @@ export async function adminInvitarEquipo(_: Estado, f: FormData): Promise<Estado
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
   const id = await crearUsuarioEquipo(nombre, email);
   if (!id) return { error: "Ya hay un usuario con ese correo." };
-  await enviarCorreo(
-    email,
-    "Te sumaron al equipo de Club +",
-    `Hola ${nombre}:\n\n${m.nombre} te sumó al equipo de Club +. Para entrar al panel primero elegí tu clave en este enlace, que vale 7 días:\n\n${enlaceActivacion(id)}`,
-  );
+  await enviarCorreo(email, plantillas.invitacionEquipo({ nombre, quien: m.nombre, enlace: enlaceActivacion(id) }));
   await registrar(m, "Sumó a una persona al equipo", `${nombre} (${email})`);
   redirect("/admin/equipo?ok=1");
 }
@@ -269,12 +270,7 @@ export async function adminReenviarInvitacion(f: FormData) {
     [Number(texto(f, "id"))],
   );
   if (u) {
-    await enviarCorreo(
-      u.email,
-      "Tu invitación al panel de Club +",
-      `Hola ${u.nombre}:\n\nTe reenviamos la invitación. Para entrar al panel primero elegí tu clave en este enlace, que vale 7 días:\n\n${enlaceActivacion(u.id)}`,
-      { siempre: true },
-    );
+    await enviarCorreo(u.email, plantillas.invitacionReenviada({ nombre: u.nombre, enlace: enlaceActivacion(u.id) }));
     await registrar(m, "Reenvió una invitación", `${u.nombre}, ${u.email}`);
   }
   redirect(`/admin/clubes?ok=reenviada`);

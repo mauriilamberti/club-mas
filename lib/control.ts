@@ -1,7 +1,8 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
-import { COMISION, MINIMO_PARA_EXTENDER, metaDesdePresupuesto, urlBase } from "./config";
+import * as plantillas from "./plantillas";
+import { COMISION, MINIMO_PARA_EXTENDER, metaDesdePresupuesto } from "./config";
 
 /**
  * Acciones de control del equipo de Club +: lo que corrige o deshace algo que ya pasó.
@@ -98,13 +99,21 @@ export async function editarEtapaPendiente(proyectoId: number, etapaId: number, 
   );
 }
 
-async function avisarAlClub(proyectoId: number, asunto: string, cuerpo: string) {
+async function avisarAlClub(proyectoId: number, correo: plantillas.Correo) {
   const usuarios = await sql<{ email: string }>(
     `select m.email from miembros m join proyectos p on p.club_id = m.club_id
      where p.id = $1 and m.rol = 'club' and m.activo`,
     [proyectoId],
   );
-  for (const u of usuarios) await enviarCorreo(u.email, asunto, cuerpo);
+  for (const u of usuarios) await enviarCorreo(u.email, correo);
+}
+
+function aportantesDeProyecto(proyectoId: number) {
+  return sql<{ email: string }>(
+    `select distinct a.email from aportes a join etapas e on e.id = a.etapa_id
+     where e.proyecto_id = $1 and a.estado = 'confirmado' and a.email <> ''`,
+    [proyectoId],
+  );
 }
 
 /** publicado → pausado, pausado → publicado, publicado o pausado → cancelado. */
@@ -115,37 +124,34 @@ export async function cambiarEstadoProyecto(id: number, a: "pausado" | "publicad
     [id, a, a === "publicado" ? "" : motivo],
   );
   if (!p) return false;
-  const textos = {
-    pausado: ["quedó en pausa", "Mientras esté en pausa no recibe aportes."],
-    publicado: ["volvió a estar activo", "Ya recibe aportes de nuevo."],
-    cancelado: ["fue cancelado", "Ya no recibe aportes. Lo recaudado hasta hoy se rinde igual, desde Rendir en el panel."],
-  }[a];
-  await avisarAlClub(
-    id,
-    `Tu proyecto "${p.titulo}" ${textos[0]}`,
-    `El equipo de Club + cambió el estado de "${p.titulo}". ${textos[1]}${motivo && a !== "publicado" ? `\n\nMotivo: ${motivo}` : ""}\n\nPanel del club: ${urlBase()}/panel`,
-  );
+  await avisarAlClub(id, plantillas.estadoProyecto({ proyecto: p.titulo, estado: a, motivo }));
+  // Quienes ya aportaron tienen que enterarse de que el proyecto no sigue.
+  if (a === "cancelado") {
+    const d = await sqlUno<{ slug: string; club: string }>(
+      "select p.slug, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
+      [id],
+    );
+    for (const ap of await aportantesDeProyecto(id))
+      await enviarCorreo(ap.email, plantillas.proyectoCanceladoAportante({ entidad: d!.club, proyecto: p.titulo, motivo, slug: d!.slug }));
+  }
   return true;
 }
 
 /** Extiende el plazo de la etapa en curso. Una sola vez por etapa. */
 export async function extenderPlazo(proyectoId: number, dias: number) {
-  const f = await sqlUno<{ fecha: string }>(
+  const f = await sqlUno<{ fecha: string; titulo: string }>(
     `update etapas set fecha_limite = greatest(fecha_limite, current_date) + $2::int, extendida = true
      where proyecto_id = $1 and estado = 'en_curso' and not extendida
        and arrastre + coalesce((select sum(monto) from aportes where etapa_id = etapas.id and estado = 'confirmado'), 0) >= meta * ${MINIMO_PARA_EXTENDER}
-     returning fecha_limite::text as fecha`,
+     returning fecha_limite::text as fecha, (select titulo from proyectos where id = $1) as titulo`,
     [proyectoId, dias],
   );
+  if (f) await avisarAlClub(proyectoId, plantillas.plazoExtendido({ proyecto: f.titulo, dias, fecha: f.fecha }));
   return f?.fecha ?? null;
 }
 
 export async function avisarDevolucion(proyectoId: number, titulo: string, observaciones: string) {
-  await avisarAlClub(
-    proyectoId,
-    `Tu proyecto "${titulo}" necesita correcciones`,
-    `El equipo de Club + revisó "${titulo}" y lo devolvió para corregir.${observaciones ? `\n\nObservaciones: ${observaciones}` : ""}\n\nCorregilo y volvé a enviarlo desde ${urlBase()}/panel/proyecto`,
-  );
+  await avisarAlClub(proyectoId, plantillas.proyectoDevuelto({ proyecto: titulo, observaciones }));
 }
 
 // ───────────────────────── Rendiciones ─────────────────────────
@@ -159,11 +165,7 @@ export async function devolverRendicion(rendicionId: number, observaciones: stri
     [rendicionId, observaciones],
   );
   if (!r) return null;
-  await avisarAlClub(
-    r.proyecto_id,
-    `La rendición de la etapa ${r.numero} necesita correcciones`,
-    `El equipo de Club + revisó la rendición de la etapa ${r.numero} de "${r.titulo}" y pidió correcciones.\n\nObservaciones: ${observaciones}\n\nCorregila y volvé a enviarla desde ${urlBase()}/panel/rendir`,
-  );
+  await avisarAlClub(r.proyecto_id, plantillas.rendicionDevuelta({ proyecto: r.titulo, numero: r.numero, observaciones }));
   return r;
 }
 
@@ -208,18 +210,18 @@ export async function cambiarCompetencia(
     [proyectoId, d.competencia, d.fecha, d.lugar, d.nota],
   );
   if (!p) return null;
-  const aportantes = await sql<{ email: string }>(
-    `select distinct a.email from aportes a join etapas e on e.id = a.etapa_id
-     where e.proyecto_id = $1 and a.estado = 'confirmado' and a.email <> ''`,
-    [proyectoId],
-  );
-  for (const a of aportantes)
+  for (const a of await aportantesDeProyecto(proyectoId))
     await enviarCorreo(
       a.email,
-      `Cambio en "${p.titulo}": la plata pasa a otra competencia`,
-      `${p.club} no va a competir en ${p.anterior || "la competencia prevista"}. ${d.nota}\n\n` +
-        `Lo que se juntó se usa para su próxima competencia: ${d.competencia}${d.lugar ? `, en ${d.lugar}` : ""}. ` +
-        `Se rinde igual, con resumen de los gastos y fotos.\n\nVer el proyecto: ${urlBase()}/proyectos/${p.slug}`,
+      plantillas.cambioCompetencia({
+        entidad: p.club,
+        proyecto: p.titulo,
+        anterior: p.anterior,
+        competencia: d.competencia,
+        lugar: d.lugar,
+        nota: d.nota,
+        slug: p.slug,
+      }),
     );
   return p;
 }

@@ -1,11 +1,12 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { enviarCorreo } from "./correo";
+import * as plantillas from "./plantillas";
 import { limpiarArchivo, PESO_MAXIMO } from "./archivos";
 import { avisarClub, avisarEquipo, tareasProgramadas } from "./avisos";
 import type { TipoEntidad } from "./config";
-import { comisionDe, DIAS_ANTES_DE_COMPETIR, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio, urlBase } from "./config";
-import { pesos, slugificar } from "./formato";
+import { comisionDe, DIAS_ANTES_DE_COMPETIR, DIAS_PARA_RENDIR, DIAS_POR_ETAPA, metaDesdePresupuesto, nivelSocio } from "./config";
+import { slugificar } from "./formato";
 
 // ───────────────────────── Tipos ─────────────────────────
 
@@ -630,9 +631,11 @@ export async function marcarPendiente(id: string, comprobanteId: string | null) 
   const a = (await aportePorId(id))!;
   await avisarClub(
     a.clubId,
-    `Transferencia nueva por confirmar: ${pesos(a.monto)}`,
-    `${a.nombre} ${a.apellido} avisó que transfirió ${pesos(a.monto)} para "${a.proyectoTitulo}" y subió el comprobante. ` +
-      `Fijate si entró a la cuenta del club y confirmala o rechazala en Aportes. Hasta entonces no suma a la barra.`,
+    plantillas.transferenciaNueva({ aportante: `${a.nombre} ${a.apellido}`.trim(), monto: a.monto, proyecto: a.proyectoTitulo }),
+  );
+  await enviarCorreo(
+    a.email,
+    plantillas.comprobanteRecibido({ nombre: a.nombre, monto: a.monto, proyecto: a.proyectoTitulo, entidad: a.clubNombre, slug: a.proyectoSlug }),
   );
 }
 
@@ -652,15 +655,18 @@ export async function confirmarAporte(id: string, opciones: { miembroId?: number
   const aporte = (await aportePorId(id))!;
   await enviarCorreo(
     aporte.email,
-    `Constancia de tu aporte a ${aporte.clubNombre}`,
-    `Hola ${aporte.nombre}:\n\nRecibimos tu aporte de ${pesos(aporte.monto)} para "${aporte.proyectoTitulo}" de ${aporte.clubNombre}.\n\n` +
-      `Aportante: ${aporte.nombre} ${aporte.apellido}${aporte.dni ? ` · DNI ${aporte.dni}` : ""}\nMedio: ${nombreMedio(aporte.medio)}\nCódigo: ${aporte.id.slice(0, 8)}\n\n` +
-      `Podés seguir el avance en ${urlBase()}/proyectos/${aporte.proyectoSlug}\n\n` +
-      (aporte.aportante === "persona"
-        ? `Con este aporte ya sos parte de Club + Socios. Tu credencial y los beneficios están en ${urlBase()}/socios\n\n`
-        : "") +
-      `Gracias por bancar a tu club.`,
-    { siempre: true },
+    plantillas.constancia({
+      nombre: aporte.nombre,
+      apellido: aporte.apellido,
+      dni: aporte.dni,
+      monto: aporte.monto,
+      medio: nombreMedio(aporte.medio),
+      codigo: aporte.id.slice(0, 8),
+      proyecto: aporte.proyectoTitulo,
+      slug: aporte.proyectoSlug,
+      entidad: aporte.clubNombre,
+      socio: aporte.aportante === "persona",
+    }),
   );
   await revisarEtapaCompleta(aporte.etapaId);
   return true;
@@ -676,11 +682,14 @@ export async function rechazarAporte(id: string, miembroId: number, motivo = "")
   const aporte = (await aportePorId(id))!;
   await enviarCorreo(
     aporte.email,
-    `No pudimos confirmar tu transferencia a ${aporte.clubNombre}`,
-    `Hola ${aporte.nombre}:\n\n${aporte.clubNombre} revisó tu transferencia de ${pesos(aporte.monto)} para "${aporte.proyectoTitulo}" y no la pudo confirmar.\n\n` +
-      `Motivo: ${razon}\n\nSi la plata salió de tu cuenta, respondé este correo con el comprobante y lo revisamos. ` +
-      `Si querés volver a intentarlo: ${urlBase()}/proyectos/${aporte.proyectoSlug}`,
-    { siempre: true },
+    plantillas.transferenciaRechazada({
+      nombre: aporte.nombre,
+      monto: aporte.monto,
+      proyecto: aporte.proyectoTitulo,
+      entidad: aporte.clubNombre,
+      motivo: razon,
+      slug: aporte.proyectoSlug,
+    }),
   );
 }
 
@@ -702,25 +711,16 @@ async function revisarEtapaCompleta(etapaId: number) {
     "select p.slug, p.titulo, p.club_id, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
     [f.proyecto_id],
   );
-  await avisarClub(
-    p!.club_id,
-    `Etapa completa: "${p!.titulo}" llegó a la meta`,
-    `La etapa ${f.numero} de "${p!.titulo}" llegó a la meta. Ahora toca comprar y rendir desde Rendir, con el resumen de la compra, la factura y las fotos. Tienen ${DIAS_PARA_RENDIR} días. Sin rendición aprobada no se abre la etapa siguiente.`,
-  );
-  await avisarAportantes(
-    etapaId,
-    `Llegamos: la etapa ${f.numero} de "${p!.titulo}" está completa`,
-    `Gracias a vos y a otras personas, ${p!.club} juntó lo que hacía falta para la etapa ${f.numero}. ` +
-      `Ahora el club compra y en unos días te mostramos las fotos y la rendición.\n\nVer el proyecto: ${urlBase()}/proyectos/${p!.slug}`,
-  );
+  await avisarClub(p!.club_id, plantillas.etapaCompletaEntidad({ proyecto: p!.titulo, numero: f.numero }));
+  await avisarAportantes(etapaId, plantillas.etapaCompletaAportante({ entidad: p!.club, proyecto: p!.titulo, numero: f.numero, slug: p!.slug }));
 }
 
-async function avisarAportantes(etapaId: number, asunto: string, cuerpo: string) {
+async function avisarAportantes(etapaId: number, correo: plantillas.Correo) {
   const filas = await sql<{ email: string }>(
     "select distinct email from aportes where etapa_id = $1 and estado = 'confirmado' and email <> ''",
     [etapaId],
   );
-  for (const { email } of filas) await enviarCorreo(email, asunto, cuerpo);
+  for (const { email } of filas) await enviarCorreo(email, correo);
 }
 
 // ───────────────────────── Panel del club ─────────────────────────
@@ -754,10 +754,7 @@ export async function crearProyecto(clubId: number, miembroId: number, d: DatosP
       [p!.id, n++, e.titulo, e.presupuesto, metaDesdePresupuesto(e.presupuesto)],
     );
   }
-  await avisarEquipo(
-    `Proyecto nuevo para revisar: ${d.titulo}`,
-    `${club!.nombre} cargó el proyecto "${d.titulo}" con ${d.etapas.length} etapa${d.etapas.length === 1 ? "" : "s"}. Está esperando tu revisión en el Tablero.`,
-  );
+  await avisarEquipo(plantillas.equipoProyectoNuevo({ entidad: club!.nombre, proyecto: d.titulo, etapas: d.etapas.length }));
   return slug;
 }
 
@@ -847,10 +844,7 @@ export async function enviarRendicion(
     [etapaId, d.proveedor, d.montoGastado, d.fechaCompra, d.texto, d.facturaId, d.fotoAntesId, d.fotoDespuesId,
       e!.recaudado, calcularSobrante(e!.recaudado, d.montoGastado, e!.arrastre), miembroId, d.destinoSobrante ?? ""],
   );
-  await avisarEquipo(
-    `Rendición para revisar: ${d.proveedor}, ${pesos(d.montoGastado)}`,
-    `Un club envió la rendición de una etapa: gastó ${pesos(d.montoGastado)} en ${d.proveedor}. Está esperando tu revisión en el Tablero.`,
-  );
+  await avisarEquipo(plantillas.equipoRendicion({ proveedor: d.proveedor, monto: d.montoGastado }));
 }
 
 // ───────────────────────── Panel de Club + ─────────────────────────
@@ -884,11 +878,7 @@ export async function publicarProyecto(proyectoId: number, escena: string) {
   if (!p) return;
   await abrirEtapa(proyectoId, 1, 0);
   const datos = await sqlUno<F>("select club_id, titulo, slug from proyectos where id = $1", [proyectoId]);
-  await avisarClub(
-    datos!.club_id,
-    `Tu proyecto "${datos!.titulo}" ya está publicado`,
-    `Club + aprobó "${datos!.titulo}" y ya recibe aportes. La etapa 1 tiene ${DIAS_POR_ETAPA} días. Compartilo desde Compartir en el panel.\n\nPágina del proyecto: ${urlBase()}/proyectos/${datos!.slug}`,
-  );
+  await avisarClub(datos!.club_id, plantillas.proyectoPublicado({ proyecto: datos!.titulo, slug: datos!.slug }));
 }
 
 export async function devolverProyecto(proyectoId: number, observaciones = "") {
@@ -944,17 +934,8 @@ export async function aprobarRendicion(rendicionId: number) {
     "select p.slug, p.titulo, p.club_id, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
     [e!.proyecto_id],
   );
-  await avisarClub(
-    p!.club_id,
-    `Rendición aprobada: etapa ${e!.numero} de "${p!.titulo}"`,
-    `Club + aprobó la rendición de la etapa ${e!.numero}. Ya está publicada y les avisamos a quienes aportaron.`,
-  );
-  await avisarAportantes(
-    r.etapa_id,
-    `Ya se compró: mirá en qué se usó tu aporte`,
-    `${p!.club} ya compró lo de la etapa ${e!.numero} de "${p!.titulo}". Te mostramos cuánto se juntó, cuánto se gastó y las fotos de cómo quedó.\n\n` +
-      `Ver la rendición y las fotos: ${urlBase()}/proyectos/${p!.slug}/rendicion/${e!.numero}`,
-  );
+  await avisarClub(p!.club_id, plantillas.rendicionAprobada({ proyecto: p!.titulo, numero: e!.numero }));
+  await avisarAportantes(r.etapa_id, plantillas.rendicionPublicada({ entidad: p!.club, proyecto: p!.titulo, numero: e!.numero, slug: p!.slug }));
 }
 
 export async function resumenPorClub() {
@@ -973,8 +954,8 @@ export async function resumenPorClub() {
 }
 
 export async function ultimosCorreos(limite = 30) {
-  return sql<{ id: number; para: string; asunto: string; cuerpo: string; enviado: boolean; creado_el: Date }>(
-    "select id, para, asunto, cuerpo, enviado, creado_el from correos order by id desc limit $1",
+  return sql<{ id: number; para: string; asunto: string; cuerpo: string; html: string; enviado: boolean; creado_el: Date }>(
+    "select id, para, asunto, cuerpo, html, enviado, creado_el from correos order by id desc limit $1",
     [limite],
   );
 }
@@ -1228,9 +1209,25 @@ export async function crearPropuesta(
     [proyectoId, d.tipo, d.monto, d.nombre_visible, d.razon_social, d.cuit, d.contacto, d.email, d.telefono],
   );
   await avisarEquipo(
-    `Propuesta nueva de una empresa: ${d.nombre_visible}`,
-    `${d.nombre_visible} mandó una propuesta (${TIPOS_PROPUESTA[d.tipo]}, ${pesos(d.monto)}). Contacto: ${d.contacto}, ${d.email}. Está en Empresas.`,
+    plantillas.equipoPropuesta({ empresa: d.nombre_visible, tipo: TIPOS_PROPUESTA[d.tipo], monto: d.monto, contacto: d.contacto, email: d.email }),
   );
+  const p = await sqlUno<{ titulo: string; slug: string; club: string }>(
+    "select p.titulo, p.slug, c.nombre as club from proyectos p join clubes c on c.id = p.club_id where p.id = $1",
+    [proyectoId],
+  );
+  if (p)
+    await enviarCorreo(
+      d.email,
+      plantillas.propuestaRecibida({
+        contacto: d.contacto,
+        empresa: d.nombre_visible,
+        tipo: TIPOS_PROPUESTA[d.tipo],
+        monto: d.monto,
+        proyecto: p.titulo,
+        entidad: p.club,
+        slug: p.slug,
+      }),
+    );
 }
 
 export async function propuestas() {
