@@ -979,7 +979,8 @@ export interface Tablero {
 
 export async function tablero() {
   // Recordatorios y limpieza: además del programador diario, corren cada vez que se abre el tablero.
-  await tareasProgramadas();
+  // Si fallan no tienen que tirar el tablero: vuelven a correr en la próxima visita.
+  await tareasProgramadas().catch((error) => console.error("No corrieron las tareas programadas:", error));
   return (await sqlUno<Tablero>(
     `select
        (select coalesce(sum(monto), 0) from aportes where estado = 'confirmado')::int as recaudado,
