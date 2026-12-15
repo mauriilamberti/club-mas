@@ -69,6 +69,12 @@ const MIGRACIONES: [string, string, string?][] = [
     "0011_correos_html.sql",
     "not exists (select 1 from information_schema.columns where table_name = 'correos' and column_name = 'html')",
   ],
+  [
+    "0012_deportista_ejemplo.sql",
+    // Solo en la demo: la base tiene los usuarios de ejemplo pero le falta la deportista.
+    "exists (select 1 from miembros where email = 'gorriti@clubmas.demo') and not exists (select 1 from miembros where email = 'deportista@clubmas.demo')",
+    "ejemplos-deportista",
+  ],
 ];
 
 function bloqueDeEjemplos(nombre: string) {
@@ -192,7 +198,13 @@ async function iniciar(): Promise<Motor> {
     if (!fila[0]?.falta) continue;
     await motor.ejecutar(leerSql("migrations", archivo));
     const bloque = ejemplos ? bloqueDeEjemplos(ejemplos) : "";
-    if (bloque) await motor.ejecutar(bloque);
+    if (bloque) {
+      await motor.ejecutar(bloque);
+      // Los usuarios de ejemplo que sume el bloque entran con la clave de la demo.
+      await motor.consultar("update miembros set clave_hash = $1 where clave_hash is null and email like '%@clubmas.demo'", [
+        hashClave(CLAVE_DEMO),
+      ]);
+    }
   }
   return motor;
 }
