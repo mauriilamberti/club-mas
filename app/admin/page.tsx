@@ -7,6 +7,7 @@ import { fechaLarga, pesos } from "@/lib/formato";
 import { mercadoPagoActivo } from "@/lib/mercadopago";
 import { ESCENAS } from "@/components/escenas";
 import { consultasNuevas } from "@/lib/servicios";
+import { cambiosPendientes, clubesSinAcuerdo } from "@/lib/tramites";
 import { Actualizar } from "@/components/panel";
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string; bloqueo?: string }> }) {
@@ -18,7 +19,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       fallas.push(nombre);
       return siFalla;
     });
-  const [proyectos, rendiciones, clubes, t, porVencer, atrasadas, consultas] = await Promise.all([
+  const [proyectos, rendiciones, clubes, t, porVencer, atrasadas, consultas, cambiosAlias, sinAcuerdo] = await Promise.all([
     pedir("los proyectos por revisar", proyectosEnRevision(), []),
     pedir("las rendiciones por revisar", rendicionesEnRevision(), []),
     pedir("el resumen por club", resumenPorClub(), []),
@@ -29,6 +30,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
     pedir("las etapas por vencer", etapasPorVencer(), []),
     pedir("las rendiciones atrasadas", rendicionesAtrasadas(), []),
     pedir("las consultas de Servicios", consultasNuevas(), 0),
+    pedir("los cambios de alias", cambiosPendientes(), []),
+    pedir("los acuerdos", clubesSinAcuerdo(), []),
   ]);
   const esperan = t.proyectosPorRevisar + t.rendicionesPorRevisar;
   const etapasPorProyecto = await Promise.all(proyectos.map((p) => pedir("las etapas de un proyecto", etapasDeProyecto(p.id), [])));
@@ -74,8 +77,29 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
             <span className="gris">Consultas de Club + Servicios sin contactar</span>
             <Link href="/admin/servicios" className="fuerte">{consultas}</Link>
           </div>
+          <div className="fila">
+            <span className="gris">Entidades con proyecto y sin acuerdo firmado cargado</span>
+            <b>{sinAcuerdo.length}</b>
+          </div>
         </div>
       </section>
+
+      {cambiosAlias.length > 0 && (
+        <section className="columna">
+          <h2 className="titulo">Cambios de alias por aprobar<span className="punto">.</span></h2>
+          <div style={{ borderTop: "2px solid var(--marino)" }}>
+            {cambiosAlias.map((c) => (
+              <div key={c.id} className="fila">
+                <span>
+                  {c.club}
+                  <span className="chico" style={{ display: "block" }}>{c.alias_actual || "Sin cargar"} → {c.alias}</span>
+                </span>
+                <Link href={`/admin/clubes/${c.club_id}#alias`} className="enlace">Revisar</Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {atrasadas.length > 0 && (
         <section className="columna">
@@ -120,14 +144,22 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         {proyectos.length === 0 && <p className="parrafo">No hay proyectos esperando revisión.</p>}
         {proyectos.map((p, i) => (
           <div key={p.id} className="bloque azul-b">
-            <p className="chico">{p.clubNombre}</p>
+            <p className="chico">
+              {p.clubNombre}
+              {sinAcuerdo.some((c) => c.id === p.clubId) && <> · <Link href={`/admin/clubes/${p.clubId}#acuerdo`} className="enlace">Falta cargar el acuerdo firmado</Link></>}
+            </p>
             <p className="subtitulo">{p.titulo}</p>
             <p className="frase frase-m">Faltan <span className="azul">{pesos(etapasPorProyecto[i][0]?.meta ?? 0)}</span> para {p.necesidad}.</p>
             <p className="parrafo">{p.descripcion || "Sin descripción."}</p>
             <div>
               {etapasPorProyecto[i].map((e) => (
                 <div key={e.id} className="fila">
-                  <span>Etapa {e.numero} · {e.titulo}</span>
+                  <span>
+                    Etapa {e.numero} · {e.titulo}
+                    <span className="chico" style={{ display: "block" }}>
+                      {e.cotizacionId ? <a href={`/api/archivos/${e.cotizacionId}`} className="enlace" target="_blank" rel="noreferrer">Ver cotización</a> : "Sin cotización"}
+                    </span>
+                  </span>
                   <span className="gris">presupuesto {pesos(e.presupuesto)} · meta <b className="fuerte">{pesos(e.meta)}</b></span>
                 </div>
               ))}

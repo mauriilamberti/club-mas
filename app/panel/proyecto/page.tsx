@@ -46,7 +46,7 @@ export default async function Proyecto({ searchParams }: { searchParams: Promise
                   )}
                 </span>
                 <span style={{ display: "flex", gap: 14, flexShrink: 0 }}>
-                  <Link href={`/panel/proyecto/${p.id}`} className="enlace">Detalle e imágenes</Link>
+                  <Link href={`/panel/proyecto/${p.id}`} className="enlace">Detalle, imágenes y cotizaciones</Link>
                   {esVisible(p.estado) && <Link href={`/proyectos/${p.slug}`} className="enlace">Ver</Link>}
                 </span>
               </div>

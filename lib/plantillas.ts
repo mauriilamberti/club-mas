@@ -490,6 +490,32 @@ export function beneficioResuelto(d: { titulo: string; aprobado: boolean }): Cor
       };
 }
 
+export function aliasResuelto(d: { aprobado: boolean; alias: string; respuesta: string }): Correo {
+  return d.aprobado
+    ? {
+        asunto: "Cambiamos la cuenta para transferencias",
+        titulo: "La cuenta para transferencias ya cambió",
+        parrafos: [
+          `Club + aprobó el cambio. Desde ahora, quien elija transferir ve este alias: ${d.alias}.`,
+          "Si nadie de la entidad pidió este cambio, respondé este correo ahora mismo.",
+        ],
+        destacado: d.respuesta ? { rotulo: "Nota de Club +", texto: d.respuesta } : undefined,
+        boton: { texto: "Ver mi perfil", url: panel("/club") },
+        siempre: true,
+      }
+    : {
+        asunto: "No cambiamos la cuenta para transferencias",
+        titulo: "El cambio de cuenta no se aprobó",
+        parrafos: [
+          `Club + revisó el pedido de cambiar el alias a ${d.alias} y no lo aprobó. La gente sigue viendo la cuenta de siempre.`,
+          "Podés volver a pedirlo desde tu perfil, o respondernos este correo.",
+        ],
+        destacado: d.respuesta ? { rotulo: "Motivo", texto: d.respuesta } : undefined,
+        boton: { texto: "Ver mi perfil", url: panel("/club") },
+        siempre: true,
+      };
+}
+
 // ───────────────────────── Para empresas y consultas ─────────────────────────
 
 export function propuestaRecibida(d: { contacto: string; empresa: string; tipo: string; monto: number; proyecto: string; entidad: string; slug: string }): Correo {
@@ -587,6 +613,22 @@ export function equipoPropuesta(d: { empresa: string; tipo: string; monto: numbe
       ["Correo", d.email],
     ],
     boton: { texto: "Ver en Empresas", url: admin("/empresas") },
+  };
+}
+
+export function equipoCambioAlias(d: { entidad: string; actual: string; nuevo: string; clubId: number }): Correo {
+  return {
+    asunto: `Cambio de alias para aprobar: ${d.entidad}`,
+    titulo: "Cambio de alias para aprobar",
+    parrafos: [
+      `${d.entidad} pidió cambiar la cuenta donde recibe las transferencias. Hasta que lo apruebes, la gente sigue viendo el alias actual.`,
+      "Antes de aprobar conviene llamar a alguien de la entidad que conozcas y confirmar que el pedido es de ellos.",
+    ],
+    datos: [
+      ["Alias actual", d.actual || "Sin cargar"],
+      ["Alias pedido", d.nuevo],
+    ],
+    boton: { texto: "Revisar el pedido", url: admin(`/clubes/${d.clubId}`) },
   };
 }
 
@@ -789,6 +831,12 @@ export function catalogo(): { grupo: string; muestras: Muestra[] }[] {
           correo: rendicionAprobada({ proyecto: pr, numero: 1 }),
         },
         {
+          clave: "alias",
+          nombre: "Cambio de cuenta aprobado o rechazado",
+          cuando: "Cuando resolvés un pedido de cambio de alias. Este es el de aprobado. Nuevo.",
+          correo: aliasResuelto({ aprobado: true, alias: "gorriti.club.mp", respuesta: "" }),
+        },
+        {
           clave: "beneficio",
           nombre: "Beneficio aprobado o rechazado",
           cuando: "Cuando resolvés un beneficio que cargó la entidad. Este es el de aprobado.",
@@ -851,6 +899,12 @@ export function catalogo(): { grupo: string; muestras: Muestra[] }[] {
           nombre: "Propuesta de una empresa",
           cuando: "Cuando una empresa manda una propuesta.",
           correo: equipoPropuesta({ empresa: "Ferretería El Tornillo", tipo: "Igualar los aportes", monto: 200000, contacto: "Marta Quispe", email: "marta@ejemplo.com" }),
+        },
+        {
+          clave: "equipo-alias",
+          nombre: "Cambio de alias para aprobar",
+          cuando: "Cuando una entidad pide cambiar la cuenta donde recibe las transferencias. Nuevo.",
+          correo: equipoCambioAlias({ entidad: e, actual: "gorriti.club", nuevo: "gorriti.club.mp", clubId: 1 }),
         },
         {
           clave: "equipo-consulta",
