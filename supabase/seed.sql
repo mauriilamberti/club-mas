@@ -180,3 +180,49 @@ insert into imagenes_proyecto (proyecto_id, archivo_id, tipo, pie)
 select p.id, '00000000-0000-4000-8000-000000000011', 'plano', 'Ubicación de las cuatro columnas y el cableado'
 from proyectos p where p.slug = 'luces-gorriti' and not exists (select 1 from imagenes_proyecto i where i.proyecto_id = p.id);
 -- <<< ejemplos-0009
+
+-- >>> ejemplos-deportista
+-- La deportista de ejemplo para bases sembradas antes de que existiera. Busca por nombre, no por número,
+-- y no toca nada si ya está.
+insert into clubes (slug, nombre, barrio, ciudad, historia, conduccion, actividades, alias, titular, cuit,
+  tipo, disciplina, aval_entidad, aval_contacto, identidad_verificada)
+select 'abril-choque', 'Abril Choque', '', 'Palpalá',
+   'Tengo 22 años y corro en mountain bike desde los 14. Entreno en los cerros de Palpalá antes de ir a trabajar. (Deportista de ejemplo, inventada para la demo.)',
+   'Me entrena Sergio Llanos, de la escuela de ciclismo del barrio. (Nombre de ejemplo.)',
+   'Campeona provincial 2025 en cross country. Este año clasifiqué al Campeonato Argentino. (Datos de ejemplo.)',
+   'abril.choque.demo', 'Abril Choque (ejemplo)', '27-00000000-0',
+   'deportista', 'Ciclismo de montaña', 'Asociación Jujeña de Ciclismo (ejemplo)', 'Secretaría de la asociación, 388 000 0000', true
+where not exists (select 1 from clubes where slug = 'abril-choque');
+
+insert into miembros (email, nombre, rol, club_id)
+select 'deportista@clubmas.demo', 'Abril Choque', 'club', (select id from clubes where slug = 'abril-choque')
+where not exists (select 1 from miembros where email = 'deportista@clubmas.demo');
+
+insert into proyectos (slug, club_id, titulo, necesidad, descripcion, escena, estado, creado_por, creado_el, publicado_el,
+  competencia, competencia_fecha, competencia_lugar)
+select 'viaje-abril-choque', (select id from clubes where slug = 'abril-choque'), 'Viaje al Campeonato Argentino', 'llegar al Argentino',
+   'Clasifiqué al Campeonato Argentino de cross country y no llego con los gastos. Con esta etapa pago los pasajes y la inscripción; con la siguiente, el alojamiento y los repuestos de la bici.',
+   'generica', 'publicado', (select id from miembros where email = 'deportista@clubmas.demo'), now() - interval '9 days', now() - interval '7 days',
+   'Campeonato Argentino de Cross Country', current_date + 30, 'San Juan'
+where not exists (select 1 from proyectos where slug = 'viaje-abril-choque');
+
+insert into etapas (proyecto_id, numero, titulo, presupuesto, meta, arrastre, estado, abierta_el, fecha_limite)
+select p.id, e.numero, e.titulo, e.presupuesto, e.meta, 0, e.estado, e.abierta_el, e.fecha_limite
+from proyectos p,
+  (values (1, 'Pasajes e inscripción', 250000, 295000, 'en_curso', now() - interval '7 days', current_date + 23),
+          (2, 'Alojamiento y repuestos', 150000, 177000, 'pendiente', null::timestamptz, null::date))
+    as e(numero, titulo, presupuesto, meta, estado, abierta_el, fecha_limite)
+where p.slug = 'viaje-abril-choque' and not exists (select 1 from etapas where proyecto_id = p.id);
+
+insert into aportes (etapa_id, monto, nombre, apellido, dni, email, anonimo, medio, estado, creado_el, confirmado_el)
+select e.id,
+  (array[2000, 5000, 10000, 5000, 20000, 2000, 5000, 10000])[1 + (n % 8)],
+  (array['Marta', 'Carlos', 'Lucía', 'Jorge', 'Silvia', 'Raúl', 'Analía', 'Pablo', 'Graciela', 'Diego', 'Noelia'])[1 + (n % 11)],
+  (array['Mamaní', 'Quispe', 'Flores', 'Cruz', 'Vilte', 'Tolaba', 'Cari', 'Gutiérrez', 'Zerpa'])[1 + ((n + 7) % 9)],
+  (20000000 + n * 137911 + 7000)::text,
+  'aportante' || n || '@ejemplo.demo',
+  n % 9 = 4, (array['mercadopago', 'mercadopago', 'mercadopago', 'transferencia', 'mercadopago', 'efectivo'])[1 + (n % 6)],
+  'confirmado', now() - (n * 7) * interval '1 hour', now() - (n * 7) * interval '1 hour'
+from etapas e join proyectos p on p.id = e.proyecto_id, generate_series(1, 21) as n
+where p.slug = 'viaje-abril-choque' and e.numero = 1 and not exists (select 1 from aportes where etapa_id = e.id);
+-- <<< ejemplos-deportista
