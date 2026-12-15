@@ -108,7 +108,10 @@ async function crearMotor(): Promise<Motor> {
     // se sueltan las conexiones ociosas, y ninguna consulta espera para siempre.
     const opciones = {
       prepare: false,
-      max: 3,
+      // Una sola conexión por función: las consultas de una página hacen fila y tardan milisegundos.
+      // Con tres, las páginas que piden varias cosas a la vez abrían tres conexiones juntas y la
+      // tercera quedaba esperando lugar en el pooler de Supabase hasta agotar el plazo.
+      max: 1,
       idle_timeout: 20,
       max_lifetime: 60 * 5,
       connect_timeout: 10,
