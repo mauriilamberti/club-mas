@@ -10,22 +10,39 @@ import { consultasNuevas } from "@/lib/servicios";
 import { Actualizar } from "@/components/panel";
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string; bloqueo?: string }> }) {
-  const [proyectos, rendiciones, clubes, t, porVencer, atrasadas] = await Promise.all([
-    proyectosEnRevision(),
-    rendicionesEnRevision(),
-    resumenPorClub(),
-    tablero(),
-    etapasPorVencer(),
-    rendicionesAtrasadas(),
+  // Cada parte del tablero se pide por separado: si una falla, el resto se muestra igual.
+  const fallas: string[] = [];
+  const pedir = <T,>(nombre: string, promesa: Promise<T>, siFalla: T) =>
+    promesa.catch((error) => {
+      console.error(`Tablero: no cargó ${nombre}:`, error);
+      fallas.push(nombre);
+      return siFalla;
+    });
+  const [proyectos, rendiciones, clubes, t, porVencer, atrasadas, consultas] = await Promise.all([
+    pedir("los proyectos por revisar", proyectosEnRevision(), []),
+    pedir("las rendiciones por revisar", rendicionesEnRevision(), []),
+    pedir("el resumen por club", resumenPorClub(), []),
+    pedir("las cifras", tablero(), {
+      recaudado: 0, aportes: 0, proyectosActivos: 0, clubes: 0,
+      proyectosPorRevisar: 0, rendicionesPorRevisar: 0, transferenciasPorConfirmar: 0, propuestasNuevas: 0,
+    }),
+    pedir("las etapas por vencer", etapasPorVencer(), []),
+    pedir("las rendiciones atrasadas", rendicionesAtrasadas(), []),
+    pedir("las consultas de Servicios", consultasNuevas(), 0),
   ]);
   const esperan = t.proyectosPorRevisar + t.rendicionesPorRevisar;
-  const etapasPorProyecto = await Promise.all(proyectos.map((p) => etapasDeProyecto(p.id)));
+  const etapasPorProyecto = await Promise.all(proyectos.map((p) => pedir("las etapas de un proyecto", etapasDeProyecto(p.id), [])));
   const total = clubes.reduce((a, c) => a + c.recaudado, 0);
   const { reiniciado, falta, bloqueo } = await searchParams;
 
   return (
     <>
       <Actualizar segundos={15} />
+      {fallas.length > 0 && (
+        <p className="error" role="alert">
+          La base tardó en responder y no cargaron {fallas.join(", ")}. Lo que ves puede estar incompleto: esperá unos segundos, se actualiza solo.
+        </p>
+      )}
       {reiniciado && <p className="nota fuerte">Listo: los datos de ejemplo volvieron al punto de partida.</p>}
       {bloqueo && (
         <p className="error" role="alert">
@@ -55,7 +72,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </div>
           <div className="fila">
             <span className="gris">Consultas de Club + Servicios sin contactar</span>
-            <Link href="/admin/servicios" className="fuerte">{await consultasNuevas()}</Link>
+            <Link href="/admin/servicios" className="fuerte">{consultas}</Link>
           </div>
         </div>
       </section>
