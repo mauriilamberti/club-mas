@@ -65,6 +65,10 @@ const MIGRACIONES: [string, string, string?][] = [
   ],
   ["0009_detalle_perfil.sql", "to_regclass('public.imagenes_proyecto') is null", "ejemplos-0009"],
   ["0010_servicios.sql", "to_regclass('public.consultas_servicio') is null"],
+  [
+    "0011_correos_html.sql",
+    "not exists (select 1 from information_schema.columns where table_name = 'correos' and column_name = 'html')",
+  ],
 ];
 
 function bloqueDeEjemplos(nombre: string) {

@@ -1,6 +1,8 @@
 import "server-only";
 import { sql, sqlUno } from "./db";
 import { avisarEquipo } from "./avisos";
+import { enviarCorreo } from "./correo";
+import { consultaRecibida, equipoConsulta } from "./plantillas";
 
 /** Qué puede necesitar una entidad. La clave se guarda; el texto es lo que se lee. */
 export const NECESIDADES: Record<string, string> = {
@@ -54,10 +56,8 @@ export async function crearConsulta(d: Omit<Consulta, "id" | "estado" | "nota" |
      values ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [d.entidad, d.tipo, d.ciudad, d.contacto, d.email, d.telefono, d.necesita, d.mensaje],
   );
-  await avisarEquipo(
-    `Club + Servicios: consulta de ${d.entidad}`,
-    `${d.contacto} pidió que lo contacten por Club + Servicios (${d.entidad}${d.ciudad ? `, ${d.ciudad}` : ""}). La consulta está en Servicios, en el panel.`,
-  );
+  await avisarEquipo(equipoConsulta({ contacto: d.contacto, entidad: d.entidad, ciudad: d.ciudad }));
+  await enviarCorreo(d.email, consultaRecibida({ contacto: d.contacto, entidad: d.entidad }));
 }
 
 export async function consultas() {

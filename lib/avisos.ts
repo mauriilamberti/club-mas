@@ -1,25 +1,26 @@
 import "server-only";
 import { sql } from "./db";
 import { enviarCorreo } from "./correo";
-import { DIAS_PARA_RENDIR, urlBase } from "./config";
-import { pesos } from "./formato";
+import { DIAS_PARA_RENDIR } from "./config";
+import * as plantillas from "./plantillas";
+import type { Correo } from "./plantillas";
 
 /**
  * Avisos por correo a los usuarios de un club y al equipo de Club +, y los
  * recordatorios que se mandan solos. Cada recordatorio sale una sola vez.
  */
 
-export async function avisarClub(clubId: number, asunto: string, cuerpo: string) {
+export async function avisarClub(clubId: number, correo: Correo) {
   const usuarios = await sql<{ email: string }>(
     "select email from miembros where club_id = $1 and rol = 'club' and activo",
     [clubId],
   );
-  for (const u of usuarios) await enviarCorreo(u.email, asunto, `${cuerpo}\n\nPanel del club: ${urlBase()}/panel`);
+  for (const u of usuarios) await enviarCorreo(u.email, correo);
 }
 
-export async function avisarEquipo(asunto: string, cuerpo: string) {
+export async function avisarEquipo(correo: Correo) {
   const equipo = await sql<{ email: string }>("select email from miembros where rol = 'admin' and activo");
-  for (const u of equipo) await enviarCorreo(u.email, asunto, `${cuerpo}\n\nPanel de Club +: ${urlBase()}/admin`);
+  for (const u of equipo) await enviarCorreo(u.email, correo);
 }
 
 /** Días antes del vencimiento en que se avisa al club. */
@@ -46,12 +47,7 @@ export async function tareasProgramadas() {
   );
   for (const e of porVencer) {
     if (e.falta <= 0) continue;
-    await avisarClub(
-      e.club_id,
-      `${e.dias === 0 ? "Hoy vence" : e.dias === 1 ? "Queda 1 día" : `Quedan ${e.dias} días`}: faltan ${pesos(e.falta)} en "${e.titulo}"`,
-      `La etapa ${e.numero} de "${e.titulo}" ${e.dias === 0 ? "vence hoy" : `vence en ${e.dias} día${e.dias === 1 ? "" : "s"}`} y faltan ${pesos(e.falta)} para la meta. ` +
-        `Es el mejor momento para volver a compartir el proyecto: ${urlBase()}/proyectos/${e.slug}`,
-    );
+    await avisarClub(e.club_id, plantillas.etapaPorVencer({ proyecto: e.titulo, numero: e.numero, dias: e.dias, falta: e.falta, slug: e.slug }));
   }
 
   // Etapas que vencieron sin llegar a la meta: se avisa al club y a quienes aportaron.
@@ -64,11 +60,7 @@ export async function tareasProgramadas() {
        (e.arrastre + coalesce((select sum(monto) from aportes where etapa_id = e.id and estado = 'confirmado'), 0))::int as recaudado`,
   );
   for (const e of vencidas) {
-    await avisarClub(
-      e.club_id,
-      `Venció el plazo de la etapa ${e.numero} de "${e.titulo}"`,
-      `La etapa ${e.numero} cerró con ${pesos(e.recaudado)}. Ahora toca comprar lo que alcance con lo recaudado y rendirlo desde Rendir, con el resumen de la compra y fotos.`,
-    );
+    await avisarClub(e.club_id, plantillas.etapaVencida({ proyecto: e.titulo, numero: e.numero, recaudado: e.recaudado }));
     const aportantes = await sql<{ email: string }>(
       "select distinct email from aportes where etapa_id = $1 and estado = 'confirmado' and email <> ''",
       [e.id],
@@ -76,9 +68,7 @@ export async function tareasProgramadas() {
     for (const a of aportantes)
       await enviarCorreo(
         a.email,
-        `Terminó el plazo de "${e.titulo}"`,
-        `Terminó el plazo de la etapa ${e.numero} de "${e.titulo}" de ${e.club}. Se juntaron ${pesos(e.recaudado)}. ` +
-          `El club compra lo que alcance con eso y lo rinde igual, con resumen de la compra y fotos. Te avisamos cuando esté.\n\nVer el proyecto: ${urlBase()}/proyectos/${e.slug}`,
+        plantillas.plazoTerminado({ entidad: e.club, proyecto: e.titulo, numero: e.numero, recaudado: e.recaudado, slug: e.slug }),
       );
   }
 
@@ -94,12 +84,7 @@ export async function tareasProgramadas() {
      group by p.club_id`,
   );
   for (const d of demoradas)
-    await avisarClub(
-      d.club_id,
-      d.n === 1 ? "Hay una transferencia esperando que la confirmes" : `Hay ${d.n} transferencias esperando que las confirmes`,
-      `${d.n === 1 ? "Una persona transfirió" : `${d.n} personas transfirieron`} ${pesos(d.total)} en total hace más de dos días y todavía ${d.n === 1 ? "espera" : "esperan"} la confirmación. ` +
-        `Hasta que no confirmes, ese aporte no suma a la barra. Revisalas en Aportes: ${urlBase()}/panel/aportes`,
-    );
+    await avisarClub(d.club_id, plantillas.transferenciasDemoradas({ n: d.n, total: d.total }));
 
   // Etapas cerradas sin rendir: recordatorio cuando quedan 10 días y aviso cuando se pasa el plazo.
   const cerradaSinRendir = `
@@ -114,27 +99,15 @@ export async function tareasProgramadas() {
      returning p.club_id, p.titulo, e.numero, (${venceRendir} - current_date)::int as dias`,
   );
   for (const e of porRendir)
-    await avisarClub(
-      e.club_id,
-      `Falta rendir la etapa ${e.numero} de "${e.titulo}"`,
-      `${e.dias === 0 ? "Hoy vence el plazo" : `Quedan ${e.dias} día${e.dias === 1 ? "" : "s"}`} para rendir la etapa ${e.numero} de "${e.titulo}". ` +
-        `Si el plazo pasa sin rendición, la página del proyecto lo va a mostrar. Cargala desde Rendir: ${urlBase()}/panel/rendir`,
-    );
+    await avisarClub(e.club_id, plantillas.faltaRendir({ proyecto: e.titulo, numero: e.numero, dias: e.dias }));
   const sinRendir = await sql<{ club_id: number; club: string; titulo: string; numero: number }>(
     `update etapas e set aviso_rendicion_vencida_el = now() ${cerradaSinRendir}
        and e.aviso_rendicion_vencida_el is null and ${venceRendir} < current_date
      returning p.club_id, (select nombre from clubes where id = p.club_id) as club, p.titulo, e.numero`,
   );
   for (const e of sinRendir) {
-    await avisarClub(
-      e.club_id,
-      `Venció el plazo para rendir la etapa ${e.numero} de "${e.titulo}"`,
-      `Pasaron los ${DIAS_PARA_RENDIR} días para rendir la etapa ${e.numero} de "${e.titulo}". La página del proyecto ya muestra que la rendición está atrasada. Cargala cuanto antes desde Rendir: ${urlBase()}/panel/rendir`,
-    );
-    await avisarEquipo(
-      `Rendición atrasada: ${e.club}, etapa ${e.numero}`,
-      `${e.club} no rindió la etapa ${e.numero} de "${e.titulo}" dentro de los ${DIAS_PARA_RENDIR} días. La página del proyecto ya lo muestra. Conviene llamarlos.`,
-    );
+    await avisarClub(e.club_id, plantillas.rendicionVencida({ proyecto: e.titulo, numero: e.numero }));
+    await avisarEquipo(plantillas.equipoRendicionAtrasada({ entidad: e.club, proyecto: e.titulo, numero: e.numero }));
   }
 
   return { porRendir: porRendir.length, sinRendir: sinRendir.length, porVencer: porVencer.length, vencidas: vencidas.length, demoradas: demoradas.reduce((s, d) => s + d.n, 0) };

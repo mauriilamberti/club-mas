@@ -2,20 +2,27 @@ import "server-only";
 import { sql } from "./db";
 import { firmar } from "./claves";
 import { urlBase } from "./config";
+import { armarHtml, armarTexto, type Correo } from "./plantillas";
+
+/** Quién firma los correos. El dominio tiene que estar verificado en Resend. */
+const REMITENTE = process.env.CORREO_REMITENTE ?? "Club + <avisos@clubmas.ar>";
 
 /**
- * Manda un correo. Siempre queda registrado en la tabla "correos" (se ve en el
- * panel de Club +). Si hay RESEND_API_KEY además sale de verdad por Resend.
+ * Manda un correo armado con una plantilla de lib/plantillas.ts. Siempre queda
+ * registrado en la tabla "correos" (se ve en el panel de Club +). Si hay
+ * RESEND_API_KEY además sale de verdad por Resend, con diseño y en texto.
  */
-export async function enviarCorreo(para: string, asunto: string, cuerpo: string, opciones: { siempre?: boolean } = {}) {
+export async function enviarCorreo(para: string, correo: Correo) {
   if (!para || !para.includes("@")) return;
   // La baja corta las novedades. Lo que la persona necesita sí o sí (su constancia, un rechazo) se manda igual.
-  if (!opciones.siempre) {
+  if (!correo.siempre) {
     const baja = await sql("select 1 from bajas_correo where email = $1", [para.toLowerCase()]);
     if (baja.length) return;
   }
 
-  const texto = `${cuerpo}\n\n—\nClub +\nSi no querés recibir más avisos: ${enlaceBaja(para)}`;
+  const baja = enlaceBaja(para);
+  const texto = armarTexto(correo, baja);
+  const html = armarHtml(correo, baja);
   let enviado = false;
   const clave = process.env.RESEND_API_KEY;
   // Las direcciones de ejemplo no existen: nunca se intenta mandarles.
@@ -25,10 +32,13 @@ export async function enviarCorreo(para: string, asunto: string, cuerpo: string,
         method: "POST",
         headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          from: process.env.CORREO_REMITENTE ?? "Club + <onboarding@resend.dev>",
+          from: REMITENTE,
           to: [para],
-          subject: asunto,
+          subject: correo.asunto,
           text: texto,
+          html,
+          // Si las respuestas tienen que llegar a otra casilla (por ejemplo, la de contacto).
+          ...(process.env.CORREO_RESPUESTA ? { reply_to: process.env.CORREO_RESPUESTA } : {}),
         }),
       });
       enviado = r.ok;
@@ -37,10 +47,11 @@ export async function enviarCorreo(para: string, asunto: string, cuerpo: string,
       console.error("No se pudo mandar el correo:", error);
     }
   }
-  await sql("insert into correos (para, asunto, cuerpo, enviado) values ($1, $2, $3, $4)", [
+  await sql("insert into correos (para, asunto, cuerpo, html, enviado) values ($1, $2, $3, $4, $5)", [
     para,
-    asunto,
+    correo.asunto,
     texto,
+    html,
     enviado,
   ]);
 }

@@ -43,6 +43,7 @@ import {
   quitarImagenProyecto,
 } from "@/lib/datos";
 import { enviarCorreo } from "@/lib/correo";
+import * as plantillas from "@/lib/plantillas";
 import { avisarClub, avisarEquipo } from "@/lib/avisos";
 import { calcularSobrante } from "@/lib/datos";
 import { hashClave } from "@/lib/claves";
@@ -488,11 +489,7 @@ export async function accionRecuperar(_: Estado, f: FormData): Promise<Estado> {
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
   const m = await miembroParaRecuperar(email);
   if (m)
-    await enviarCorreo(
-      email,
-      "Elegí una clave nueva para Club +",
-      `Hola ${m.nombre}:\n\nCon este enlace elegís una clave nueva. Vale una hora y sirve una sola vez.\n\n${enlaceRecuperacion(m.id, m.clave_hash)}\n\nSi no lo pediste vos, no hace falta que hagas nada: tu clave sigue igual.`,
-    );
+    await enviarCorreo(email, plantillas.claveNueva({ nombre: m.nombre, enlace: enlaceRecuperacion(m.id, m.clave_hash) }));
   redirect("/recuperar?enviado=1");
 }
 
@@ -541,10 +538,10 @@ export async function accionInvitar(_: Estado, f: FormData): Promise<Estado> {
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
   const id = await crearUsuarioClub(clubId, nombre, email);
   if (!id) return { error: "Ya hay un usuario con ese correo." };
+  const entidad = await clubPorId(clubId);
   await enviarCorreo(
     email,
-    "Te invitaron al panel de tu club en Club +",
-    `Hola ${nombre}:\n\nEl equipo de Club + te sumó como usuario de tu club. Para entrar al panel primero elegí tu clave en este enlace, que vale 7 días:\n\n${enlaceActivacion(id)}`,
+    plantillas.invitacionEntidad({ nombre, entidad: entidad?.nombre ?? "tu entidad", enlace: enlaceActivacion(id) }),
   );
   redirect(`/admin/clubes?ok=usuario&u=${id}`);
 }
@@ -667,17 +664,12 @@ export async function pedirAccesoSocio(_: Estado, f: FormData): Promise<Estado> 
     redirect("/socios/credencial?demo=1");
   }
   if (socioId) {
-    const asunto = "Tu credencial de Club + Socios";
+    const asunto = plantillas.ASUNTO_ACCESO_SOCIO;
     const reciente = await sqlUno(
       "select 1 as si from correos where para = $1 and asunto = $2 and creado_el > now() - interval '2 minutes'",
       [email, asunto],
     );
-    if (!reciente)
-      await enviarCorreo(
-        email,
-        asunto,
-        `Hola:\n\nCon este enlace entrás a tu credencial y a los beneficios de Club + Socios. Vale una hora.\n\n${enlaceSocio(socioId)}\n\nSi no lo pediste vos, no hace falta que hagas nada.`,
-      );
+    if (!reciente) await enviarCorreo(email, plantillas.accesoSocio({ enlace: enlaceSocio(socioId) }));
   }
   redirect("/socios?enviado=1");
 }
@@ -716,10 +708,7 @@ export async function accionBeneficioClub(_: Estado, f: FormData): Promise<Estad
   const d = datosBeneficio(f);
   if ("error" in d) return d;
   await crearBeneficio({ ...d, clubId: m.clubId, ofrece: m.clubNombre, miembroId: m.id, pendiente: true });
-  await avisarEquipo(
-    `Beneficio para aprobar: ${d.titulo}`,
-    `${m.clubNombre} cargó un beneficio para Club + Socios: "${d.titulo}". No se publica hasta que lo apruebes en Socios.`,
-  );
+  await avisarEquipo(plantillas.equipoBeneficio({ entidad: m.clubNombre, titulo: d.titulo }));
   redirect("/panel/beneficios?enviado=1");
 }
 
@@ -739,14 +728,7 @@ export async function accionResolverBeneficio(f: FormData) {
   const b = await resolverBeneficio(Number(texto(f, "id")), aprobar);
   if (b) {
     await registrar(m, aprobar ? "Aprobó un beneficio" : "Rechazó un beneficio", b.titulo);
-    if (b.clubId)
-      await avisarClub(
-        b.clubId,
-        aprobar ? `Tu beneficio "${b.titulo}" ya está publicado` : `Tu beneficio "${b.titulo}" no se publicó`,
-        aprobar
-          ? `Club + aprobó "${b.titulo}". Ya lo ven las personas de Club + Socios.`
-          : `Club + revisó "${b.titulo}" y no lo publicó. Podés cargarlo de nuevo con los cambios, o escribirnos.`,
-      );
+    if (b.clubId) await avisarClub(b.clubId, plantillas.beneficioResuelto({ titulo: b.titulo, aprobado: aprobar }));
   }
   redirect("/admin/socios");
 }
