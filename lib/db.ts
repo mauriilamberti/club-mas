@@ -108,9 +108,7 @@ async function crearMotor(): Promise<Motor> {
     // se sueltan las conexiones ociosas, y ninguna consulta espera para siempre.
     const opciones = {
       prepare: false,
-      // Una sola conexión por función: las consultas de una página hacen fila y tardan milisegundos.
-      // Con tres, las páginas que piden varias cosas a la vez abrían tres conexiones juntas y la
-      // tercera quedaba esperando lugar en el pooler de Supabase hasta agotar el plazo.
+      // Una sola conexión por función; las consultas hacen fila (ver deAUna más abajo).
       max: 1,
       idle_timeout: 20,
       max_lifetime: 60 * 5,
@@ -142,10 +140,19 @@ async function crearMotor(): Promise<Motor> {
         clearTimeout(reloj);
       }
     };
+    // Las consultas van de a una. Si una página pide varias a la vez, el cliente las mandaba juntas
+    // por la misma conexión sin esperar respuesta, y el pooler de Supabase no las contestaba nunca.
+    // El plazo de cada consulta corre recién cuando le toca.
+    let fila: Promise<unknown> = Promise.resolve();
+    const deAUna = <T,>(tarea: () => Promise<T>): Promise<T> => {
+      const turno = fila.then(tarea, tarea);
+      fila = turno.catch(() => {});
+      return turno;
+    };
     return {
-      consultar: (texto, parametros = []) => correr(texto, parametros, PLAZO_CONSULTA_MS, true),
+      consultar: (texto, parametros = []) => deAUna(() => correr(texto, parametros, PLAZO_CONSULTA_MS, true)),
       ejecutar: async (texto) => {
-        await correr(texto, [], PLAZO_MIGRACION_MS, false);
+        await deAUna(() => correr(texto, [], PLAZO_MIGRACION_MS, false));
       },
     };
   }
