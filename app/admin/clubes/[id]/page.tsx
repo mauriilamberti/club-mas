@@ -45,7 +45,8 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
             <Link href={`/clubes/${club.slug}`} className="enlace">Ver cómo queda</Link>
           </p>
         </div>
-        <Formulario accion={adminEditarClub} enviar="Guardar ficha">
+        {/* La clave hace que el formulario se rearme si la cuenta cambió al aprobar un pedido: si no, quedaría el alias viejo en el campo. */}
+        <Formulario key={`${club.alias}|${club.titular}|${club.cuit}`} accion={adminEditarClub} enviar="Guardar ficha">
           <input type="hidden" name="club" value={club.id} />
           <label className="campo">Nombre<input type="text" name="nombre" required maxLength={80} defaultValue={club.nombre} /></label>
           <label className="campo">
