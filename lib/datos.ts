@@ -81,6 +81,8 @@ export interface Etapa {
   fechaLimite: string | null;
   recaudado: number;
   rendicion: "en_revision" | "devuelta" | "aprobada" | null;
+  /** Cotización que respalda el presupuesto. No se publica. */
+  cotizacionId: string | null;
 }
 
 export interface Aporte {
@@ -287,7 +289,7 @@ export function elegirDestacado(proyectos: Proyecto[]) {
 export async function etapasDeProyecto(proyectoId: number): Promise<Etapa[]> {
   const filas = await sql<F>(
     `select e.id, e.numero, e.titulo, e.presupuesto, e.meta, e.arrastre, e.estado,
-       e.fecha_limite::text as fecha_limite, r.estado as rendicion,
+       e.fecha_limite::text as fecha_limite, r.estado as rendicion, e.cotizacion_id,
        (e.arrastre + coalesce((select sum(a.monto) from aportes a
           where a.etapa_id = e.id and a.estado = 'confirmado'), 0))::int as recaudado
      from etapas e left join rendiciones r on r.etapa_id = e.id
@@ -305,6 +307,7 @@ export async function etapasDeProyecto(proyectoId: number): Promise<Etapa[]> {
     fechaLimite: f.fecha_limite,
     recaudado: f.recaudado,
     rendicion: f.rendicion,
+    cotizacionId: f.cotizacion_id,
   }));
 }
 
@@ -506,11 +509,15 @@ export async function clubDeArchivo(id: string) {
     `select p.club_id from etapas e join proyectos p on p.id = e.proyecto_id
      where e.id in (
        select etapa_id from aportes where comprobante_id = $1
-       union select etapa_id from rendiciones where factura_id = $1)
+       union select etapa_id from rendiciones where factura_id = $1
+       union select id from etapas where cotizacion_id = $1)
      limit 1`,
     [id],
   );
-  return f?.club_id ?? null;
+  if (f) return f.club_id;
+  // El acuerdo firmado lo ve la propia entidad.
+  const c = await sqlUno<{ id: number }>("select id from clubes where acuerdo_id = $1", [id]);
+  return c?.id ?? null;
 }
 
 // ───────────────────────── Aportes ─────────────────────────

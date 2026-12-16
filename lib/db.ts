@@ -22,6 +22,7 @@ interface Motor {
 }
 
 const TABLAS = [
+  "cambios_alias",
   "consultas_servicio",
   "imagenes_proyecto",
   "movimientos_comision",
@@ -75,6 +76,7 @@ const MIGRACIONES: [string, string, string?][] = [
     "exists (select 1 from miembros where email = 'gorriti@clubmas.demo') and not exists (select 1 from miembros where email = 'deportista@clubmas.demo')",
     "ejemplos-deportista",
   ],
+  ["0013_alias_cotizacion_acuerdo.sql", "to_regclass('public.cambios_alias') is null"],
 ];
 
 function bloqueDeEjemplos(nombre: string) {

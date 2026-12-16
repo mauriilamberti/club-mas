@@ -5,12 +5,14 @@ import { fechaLarga } from "@/lib/formato";
 import { exigirClub } from "@/lib/sesion";
 import { Formulario } from "@/components/formularios";
 import { CamposPerfil } from "@/components/editores";
+import { CuentaTransferencias } from "@/components/tramites";
+import { cambioPendiente, ultimoCambioResuelto } from "@/lib/tramites";
 
 /** Identidad del club: lo que se ve en su sección del sitio. */
 export default async function PanelClub({ searchParams }: { searchParams: Promise<{ guardado?: string }> }) {
   const m = await exigirClub();
   const club = (await clubPorId(m.clubId))!;
-  const [fotos, notas] = await Promise.all([fotosDeClub(club.id), notasDeClub(club.id)]);
+  const [fotos, notas, pendiente, ultimo] = await Promise.all([fotosDeClub(club.id), notasDeClub(club.id), cambioPendiente(club.id), ultimoCambioResuelto(club.id)]);
   const guardado = (await searchParams).guardado;
 
   return (
@@ -22,7 +24,11 @@ export default async function PanelClub({ searchParams }: { searchParams: Promis
           <Link href={`/clubes/${club.slug}`} className="enlace">Ver cómo queda</Link>
         </p>
       </div>
-      {guardado && <p className="nota fuerte">Guardado. Ya se ve en el sitio.</p>}
+      {guardado && (
+        <p className="nota fuerte">
+          {guardado === "alias" ? "Pedido enviado. Club + lo revisa y te avisa por correo." : "Guardado. Ya se ve en el sitio."}
+        </p>
+      )}
 
       <Formulario accion={guardarClub} enviar="Guardar">
         <CamposPerfil club={club} />
@@ -59,6 +65,8 @@ export default async function PanelClub({ searchParams }: { searchParams: Promis
           </Formulario>
         )}
       </section>
+
+      <CuentaTransferencias club={club} pendiente={pendiente} ultimo={ultimo} />
 
       <section className="bloque">
         <h2 className="subtitulo">Notas</h2>

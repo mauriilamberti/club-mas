@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { adminCambiarCompetencia, adminEditarProyecto, adminEstadoProyecto, adminExtenderPlazo } from "@/app/acciones-control";
 import { esVisible, etapasDeProyecto, imagenesDeProyecto, proyectoPorId } from "@/lib/datos";
 import { EditorDetalle } from "@/components/editores";
+import { Cotizaciones } from "@/components/tramites";
 import { fechaLarga, pesos } from "@/lib/formato";
 import { Formulario } from "@/components/formularios";
 import { esDeportista, ESTADOS_PROYECTO } from "@/lib/config";
@@ -76,6 +77,7 @@ export default async function ProyectoAdmin({ params, searchParams }: Props) {
         <h2 className="titulo">Detalle e imágenes<span className="punto">.</span></h2>
         <p className="parrafo">El proyecto contado completo, con planos y fotos. El club también lo carga desde su panel.</p>
         <EditorDetalle p={p} imagenes={imagenes} />
+        <Cotizaciones proyectoId={p.id} etapas={etapas} />
       </section>
 
       {enCurso && (

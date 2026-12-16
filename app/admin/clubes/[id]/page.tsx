@@ -6,6 +6,8 @@ import { adminEditarClub, adminEditarDeportista, adminSuspenderClub } from "@/ap
 import { esDeportista, TIPOS_ENTIDAD } from "@/lib/config";
 import { MAXIMO_FOTOS_CLUB, clubPorId, fotosDeClub, ligas } from "@/lib/datos";
 import { Formulario } from "@/components/formularios";
+import { AcuerdoFirmado, PedidoDeAlias } from "@/components/tramites";
+import { acuerdoDeClub, cambioPendiente } from "@/lib/tramites";
 
 const AVISOS: Record<string, string> = {
   escudo: "Listo: el escudo quedó cargado. Ya se ve en todo el sitio.",
@@ -15,6 +17,10 @@ const AVISOS: Record<string, string> = {
   reactivado: "La entidad volvió a estar activa.",
   perfil: "Listo: el perfil quedó guardado. Ya se ve en el sitio.",
   foto: "Listo: la foto quedó cargada en la sección del club.",
+  alias: "Listo: la cuenta para transferencias cambió y le avisamos a la entidad.",
+  "alias-no": "El pedido quedó rechazado y le avisamos a la entidad. La cuenta no cambió.",
+  acuerdo: "Listo: el acuerdo quedó cargado.",
+  "acuerdo-no": "El acuerdo se quitó.",
 };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> };
@@ -22,12 +28,13 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: str
 export default async function IdentidadClub({ params, searchParams }: Props) {
   const club = await clubPorId(Number((await params).id) || 0);
   if (!club) notFound();
-  const [fotos, listaLigas] = await Promise.all([fotosDeClub(club.id), ligas()]);
+  const [fotos, listaLigas, cambio, acuerdo] = await Promise.all([fotosDeClub(club.id), ligas(), cambioPendiente(club.id), acuerdoDeClub(club.id)]);
   const aviso = AVISOS[(await searchParams).ok ?? ""];
 
   return (
     <>
       {aviso && <p className="nota fuerte">{aviso}</p>}
+      {cambio && <PedidoDeAlias cambio={cambio} />}
       <section className="columna">
         <div>
           <p className="chico"><Link href="/admin/clubes" className="enlace">Clubes</Link> · {club.nombre}</p>
@@ -38,7 +45,8 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
             <Link href={`/clubes/${club.slug}`} className="enlace">Ver cómo queda</Link>
           </p>
         </div>
-        <Formulario accion={adminEditarClub} enviar="Guardar ficha">
+        {/* La clave hace que el formulario se rearme si la cuenta cambió al aprobar un pedido: si no, quedaría el alias viejo en el campo. */}
+        <Formulario key={`${club.alias}|${club.titular}|${club.cuit}`} accion={adminEditarClub} enviar="Guardar ficha">
           <input type="hidden" name="club" value={club.id} />
           <label className="campo">Nombre<input type="text" name="nombre" required maxLength={80} defaultValue={club.nombre} /></label>
           <label className="campo">
@@ -61,6 +69,8 @@ export default async function IdentidadClub({ params, searchParams }: Props) {
           </div>
         </Formulario>
       </section>
+
+      <AcuerdoFirmado clubId={club.id} acuerdoId={acuerdo?.acuerdo_id ?? null} fecha={acuerdo?.acuerdo_fecha ?? null} />
 
       <section className="columna">
         <h2 className="titulo">Tipo de entidad<span className="punto">.</span></h2>
