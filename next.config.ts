@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/**": ["./supabase/**/*.sql", "./assets/**/*"],
   },
+  // No hace falta contarle a nadie con qué está hecho el sitio.
+  poweredByHeader: false,
   // Cabeceras de seguridad para todo el sitio.
   async headers() {
     return [

@@ -171,9 +171,10 @@ export async function accionIngresar(_: Estado, f: FormData): Promise<Estado> {
 /** Acceso rápido de la demo: entra como un usuario de ejemplo sin escribir la clave. */
 export async function ingresarDemo(f: FormData) {
   if (!MODO_DEMO) redirect("/ingresar");
-  const m = await sqlUno<{ id: number; rol: string }>("select id, rol from miembros where email = $1", [
-    texto(f, "email"),
-  ]);
+  // Solo los usuarios de ejemplo: una cuenta real nunca se abre sin su clave, ni siquiera en la demo.
+  const email = texto(f, "email").toLowerCase();
+  if (!email.endsWith("@clubmas.demo")) redirect("/ingresar");
+  const m = await sqlUno<{ id: number; rol: string }>("select id, rol from miembros where email = $1 and activo", [email]);
   if (!m) redirect("/ingresar");
   await abrirSesion(m.id);
   redirect(m.rol === "admin" ? "/admin" : "/panel");
@@ -488,8 +489,15 @@ export async function accionRecuperar(_: Estado, f: FormData): Promise<Estado> {
   const email = texto(f, "email").toLowerCase().slice(0, 120);
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
   const m = await miembroParaRecuperar(email);
-  if (m)
-    await enviarCorreo(email, plantillas.claveNueva({ nombre: m.nombre, enlace: enlaceRecuperacion(m.id, m.clave_hash) }));
+  if (m) {
+    // Un solo correo cada dos minutos: nadie puede llenarle la casilla a otro apretando el botón.
+    const correo = plantillas.claveNueva({ nombre: m.nombre, enlace: enlaceRecuperacion(m.id, m.clave_hash) });
+    const reciente = await sqlUno(
+      "select 1 as si from correos where para = $1 and asunto = $2 and creado_el > now() - interval '2 minutes'",
+      [email, correo.asunto],
+    );
+    if (!reciente) await enviarCorreo(email, correo);
+  }
   redirect("/recuperar?enviado=1");
 }
 

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Logo } from "@/components/piezas";
 
+export const metadata = { title: "No encontramos esa página", robots: { index: false } };
+
 export default function NoEncontrado() {
   return (
     <div className="pagina">
