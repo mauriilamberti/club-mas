@@ -3,6 +3,11 @@ import { notFound } from "next/navigation";
 import { clubesDeLiga, ligaPorSlug, proyectosPublicados } from "@/lib/datos";
 import { Escudo, Flecha } from "@/components/piezas";
 
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+  const liga = await ligaPorSlug((await params).slug);
+  return { title: liga?.nombre, description: liga?.descripcion || undefined };
+}
+
 export default async function Liga({ params }: { params: Promise<{ slug: string }> }) {
   const liga = await ligaPorSlug((await params).slug);
   if (!liga) notFound();
