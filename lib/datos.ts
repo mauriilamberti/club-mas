@@ -998,6 +998,18 @@ export async function tablero() {
   ))!;
 }
 
+/** Números del menú del equipo: lo que espera una acción suya. Una sola consulta liviana. */
+export async function pendientesMenu() {
+  return (await sqlUno<{ revisiones: number; alias: number; propuestas: number; consultas: number }>(
+    `select
+       ((select count(*) from proyectos where estado = 'en_revision')
+        + (select count(*) from rendiciones where estado = 'en_revision'))::int as revisiones,
+       (select count(*) from cambios_alias where estado = 'pendiente')::int as alias,
+       (select count(*) from propuestas_empresa where estado = 'nueva')::int as propuestas,
+       (select count(*) from consultas_servicio where estado = 'nueva')::int as consultas`,
+  ))!;
+}
+
 /** Etapas cerradas cuya rendición pasó los 30 días sin enviarse. */
 export async function rendicionesAtrasadas() {
   return sql<{ id: number; slug: string; proyecto: string; club: string; numero: number; dias: number }>(
