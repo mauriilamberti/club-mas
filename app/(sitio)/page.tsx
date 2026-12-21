@@ -3,12 +3,20 @@ import { deportistas, elegirDestacado, ligas, proyectosPublicados } from "@/lib/
 import { pesos } from "@/lib/formato";
 import { Barra, EscenaViva } from "@/components/avance";
 import { escenaDe } from "@/components/escenas";
+import { OpcionA, OpcionB, OpcionC } from "@/components/inicio-opciones";
+import "./opciones.css";
 import { ClubChico, Flecha, Frase, TarjetaProyecto, etapaTexto, plazoTexto } from "@/components/piezas";
 
-export default async function Inicio() {
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ v?: string }> }) {
+  const { v } = await searchParams;
   const [proyectos, listaLigas, listaDeportistas] = await Promise.all([proyectosPublicados(), ligas(), deportistas()]);
   const destacado = elegirDestacado(proyectos);
   const otros = proyectos.filter((p) => p.id !== destacado?.id);
+
+  const datos = { proyectos, destacado, ligas: listaLigas, deportistas: listaDeportistas };
+  if (v === "a") return <OpcionA {...datos} />;
+  if (v === "b") return <OpcionB {...datos} />;
+  if (v === "c") return <OpcionC {...datos} />;
 
   return (
     <div className="entra">
