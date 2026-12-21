@@ -1,6 +1,9 @@
 import { CORREO_CONTACTO } from "@/lib/config";
 
-export const metadata = { title: "Tus datos" };
+export const metadata = {
+  title: "Tus datos",
+  description: "Qué datos te pedimos al aportar, quién los ve, cuánto tiempo los guardamos y cómo pedir que los borremos.",
+};
 
 export default function Privacidad() {
   const puntos = [

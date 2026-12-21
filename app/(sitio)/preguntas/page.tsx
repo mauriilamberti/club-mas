@@ -1,6 +1,9 @@
 import { CORREO_CONTACTO } from "@/lib/config";
 
-export const metadata = { title: "Preguntas frecuentes" };
+export const metadata = {
+  title: "Preguntas frecuentes",
+  description: "Cómo se aporta, quién recibe la plata, qué pasa si no se llega a la meta y cómo se rinde cada compra.",
+};
 
 const preguntas = [
   ["¿A dónde va mi plata?", "Directo a la cuenta del club dueño del proyecto. Club + no recibe ni guarda tu aporte."],

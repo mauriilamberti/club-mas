@@ -4,7 +4,7 @@ import { aportePorId, clubPorId } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
 import { Copiar, Formulario } from "@/components/formularios";
 
-export const metadata = { title: "Transferir al club" };
+export const metadata = { title: "Transferir al club", robots: { index: false } };
 
 export default async function Transferencia({ params }: { params: Promise<{ id: string }> }) {
   const aporte = await aportePorId((await params).id);

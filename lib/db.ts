@@ -22,6 +22,7 @@ interface Motor {
 }
 
 const TABLAS = [
+  "intentos",
   "cambios_alias",
   "consultas_servicio",
   "imagenes_proyecto",
@@ -77,6 +78,7 @@ const MIGRACIONES: [string, string, string?][] = [
     "ejemplos-deportista",
   ],
   ["0013_alias_cotizacion_acuerdo.sql", "to_regclass('public.cambios_alias') is null"],
+  ["0014_intentos.sql", "to_regclass('public.intentos') is null"],
 ];
 
 function bloqueDeEjemplos(nombre: string) {

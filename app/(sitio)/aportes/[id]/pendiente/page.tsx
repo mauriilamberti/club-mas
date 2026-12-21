@@ -4,7 +4,7 @@ import { aportePorId, proyectoPorSlug } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
 import { Barra } from "@/components/avance";
 
-export const metadata = { title: "Recibimos tu comprobante" };
+export const metadata = { title: "Recibimos tu comprobante", robots: { index: false } };
 
 export default async function Pendiente({ params }: { params: Promise<{ id: string }> }) {
   const aporte = await aportePorId((await params).id);

@@ -378,13 +378,24 @@ export async function datosDePersona(email: string): Promise<DatosDePersona> {
  */
 export async function borrarDatosDePersona(email: string) {
   const e = email.trim().toLowerCase();
+  // Los comprobantes de transferencia tienen datos de su cuenta: se sueltan del aporte y se borran.
+  const comprobantes = await sql<{ comprobante_id: string }>(
+    "select comprobante_id from aportes where lower(email) = $1 and comprobante_id is not null",
+    [e],
+  );
   const aportes = await sql(
-    `update aportes set nombre = 'Aporte', apellido = 'anónimo', dni = '', email = '', anonimo = true
+    `update aportes set nombre = 'Aporte', apellido = 'anónimo', dni = '', email = '', anonimo = true, comprobante_id = null
      where lower(email) = $1 returning id`,
     [e],
   );
+  for (const c of comprobantes) await sql("delete from archivos where id = $1 and not publico", [c.comprobante_id]);
   await sql("delete from socios where email = $1", [e]);
   await sql("delete from correos where lower(para) = $1", [e]);
+  // Lo que dejó en los formularios: la consulta de Servicios se borra; de una propuesta de empresa
+  // queda el monto y el nombre público, sin la persona de contacto.
+  await sql("delete from consultas_servicio where lower(email) = $1", [e]);
+  await sql("update propuestas_empresa set contacto = '', email = '', telefono = '' where lower(email) = $1", [e]);
+  await sql("delete from intentos where clave = $1", [e]);
   await sql("delete from aportes where estado = 'iniciado' and email = '' and nombre = 'Aporte' and apellido = 'anónimo'");
   return aportes.length;
 }

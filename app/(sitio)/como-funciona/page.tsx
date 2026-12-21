@@ -1,6 +1,9 @@
 import Link from "next/link";
 
-export const metadata = { title: "Cómo funciona" };
+export const metadata = {
+  title: "Cómo funciona",
+  description: "Cada club publica un proyecto por etapas, la gente aporta y el club rinde cada compra con factura y fotos.",
+};
 
 const pasos = [
   ["Elegís un proyecto", "Cada proyecto es algo concreto que un club necesita. Club + revisa el presupuesto antes de publicarlo y lo divide en etapas chicas."],

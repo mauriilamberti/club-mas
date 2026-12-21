@@ -12,6 +12,7 @@ import {
   aprobarRendicion,
   confirmarAporte,
   crearAporte,
+  darDeBaja,
   crearProyecto,
   devolverProyecto,
   enviarRendicion,
@@ -46,7 +47,7 @@ import { enviarCorreo } from "@/lib/correo";
 import * as plantillas from "@/lib/plantillas";
 import { avisarClub, avisarEquipo } from "@/lib/avisos";
 import { calcularSobrante } from "@/lib/datos";
-import { hashClave } from "@/lib/claves";
+import { firmaValida, hashClave } from "@/lib/claves";
 import { activacionValida, enlaceActivacion, enlaceRecuperacion, recuperacionValida } from "@/lib/invitaciones";
 import { avisarDevolucion, cambiarClave, claveActual, devolverRendicion, miembroParaRecuperar, registrar } from "@/lib/control";
 import { DIAS_MINIMOS_A_COMPETENCIA, esDeportista, MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO, TIPOS_ENTIDAD } from "@/lib/config";
@@ -55,6 +56,7 @@ import { pesos } from "@/lib/formato";
 import { crearPreferencia, mercadoPagoActivo } from "@/lib/mercadopago";
 import { abrirSesion, exigirAdmin, exigirClub, ingresar, miembroActual, salir } from "@/lib/sesion";
 import { reiniciarDatos, sqlUno } from "@/lib/db";
+import { anotarIntento, frenado, olvidarIntentos, visitante, visitanteFrenado } from "@/lib/frenos";
 import {
   abrirSesionSocio,
   activarBeneficio,
@@ -78,6 +80,7 @@ const entero = (valor: string) => Number(valor.replace(/[^\d]/g, "")) || 0;
 /** Si el campo trampa vino completo, lo llenó un robot. */
 const esRobot = (f: FormData) => texto(f, "sitio_web") !== "";
 const RECHAZO_ROBOT = { error: "No pudimos procesar el envío. Recargá la página y probá de nuevo." };
+const RECHAZO_FRENO = { error: "Recibimos muchos envíos seguidos desde tu conexión. Esperá un rato y probá de nuevo." };
 
 // ───────────────────────── Aportar (sitio público) ─────────────────────────
 
@@ -100,6 +103,7 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Revisá el correo electrónico." };
   if (await demasiadosIntentos(email, dni))
     return { error: "Hiciste varios intentos seguidos sin terminar el pago. Esperá un rato y probá de nuevo, o escribinos." };
+  if (await visitanteFrenado("aporte", 20)) return RECHAZO_FRENO;
 
   const id = await crearAporte({
     etapaId: proyecto.etapaAportesId,
@@ -138,6 +142,7 @@ export async function enviarComprobante(_: Estado, f: FormData): Promise<Estado>
   const aporte = await aportePorId(texto(f, "id"));
   if (!aporte || aporte.medio !== "transferencia") return { error: "No encontramos este aporte." };
   if (aporte.estado === "iniciado") {
+    if (await visitanteFrenado("comprobante", 10)) return RECHAZO_FRENO;
     let comprobanteId: string | null;
     try {
       comprobanteId = await guardarArchivo(f.get("comprobante"), false);
@@ -160,20 +165,44 @@ export async function pagoSimulado(f: FormData) {
   redirect(`/aportes/${aporte.id}/gracias`);
 }
 
+// ───────────────────────── Baja de correos ─────────────────────────
+
+/** La persona confirma que no quiere más avisos. Recién acá se anota la baja: abrir el enlace no alcanza. */
+export async function confirmarBaja(f: FormData) {
+  const c = texto(f, "c").toLowerCase();
+  const firma = texto(f, "f");
+  if (c && firmaValida("baja:" + c, firma)) {
+    await darDeBaja(c);
+    redirect(`/baja?c=${encodeURIComponent(c)}&f=${firma}&listo=1`);
+  }
+  redirect("/baja");
+}
+
 // ───────────────────────── Sesión ─────────────────────────
 
 export async function accionIngresar(_: Estado, f: FormData): Promise<Estado> {
-  const m = await ingresar(texto(f, "email"), texto(f, "clave"));
-  if (!m) return { error: "El correo o la clave no coinciden." };
+  // Después de varios intentos fallidos se frena un rato, por cuenta y por visitante, aunque la clave sea la buena.
+  const email = texto(f, "email").toLowerCase().slice(0, 120);
+  const quien = await visitante();
+  if ((await frenado("ingreso", email, 8, 15)) || (await frenado("ingreso-visitante", quien, 30, 15)))
+    return { error: "Hubo demasiados intentos seguidos. Esperá 15 minutos y probá de nuevo, o usá \"Olvidé mi clave\"." };
+  const m = await ingresar(email, texto(f, "clave"));
+  if (!m) {
+    await anotarIntento("ingreso", email);
+    await anotarIntento("ingreso-visitante", quien);
+    return { error: "El correo o la clave no coinciden." };
+  }
+  await olvidarIntentos("ingreso", email);
   redirect(m.rol === "admin" ? "/admin" : "/panel");
 }
 
 /** Acceso rápido de la demo: entra como un usuario de ejemplo sin escribir la clave. */
 export async function ingresarDemo(f: FormData) {
   if (!MODO_DEMO) redirect("/ingresar");
-  const m = await sqlUno<{ id: number; rol: string }>("select id, rol from miembros where email = $1", [
-    texto(f, "email"),
-  ]);
+  // Solo los usuarios de ejemplo: una cuenta real nunca se abre sin su clave, ni siquiera en la demo.
+  const email = texto(f, "email").toLowerCase();
+  if (!email.endsWith("@clubmas.demo")) redirect("/ingresar");
+  const m = await sqlUno<{ id: number; rol: string }>("select id, rol from miembros where email = $1 and activo", [email]);
   if (!m) redirect("/ingresar");
   await abrirSesion(m.id);
   redirect(m.rol === "admin" ? "/admin" : "/panel");
@@ -487,9 +516,17 @@ export async function accionDevolverRendicion(f: FormData) {
 export async function accionRecuperar(_: Estado, f: FormData): Promise<Estado> {
   const email = texto(f, "email").toLowerCase().slice(0, 120);
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await visitanteFrenado("recuperar", 10)) return RECHAZO_FRENO;
   const m = await miembroParaRecuperar(email);
-  if (m)
-    await enviarCorreo(email, plantillas.claveNueva({ nombre: m.nombre, enlace: enlaceRecuperacion(m.id, m.clave_hash) }));
+  if (m) {
+    // Un solo correo cada dos minutos: nadie puede llenarle la casilla a otro apretando el botón.
+    const correo = plantillas.claveNueva({ nombre: m.nombre, enlace: enlaceRecuperacion(m.id, m.clave_hash) });
+    const reciente = await sqlUno(
+      "select 1 as si from correos where para = $1 and asunto = $2 and creado_el > now() - interval '2 minutes'",
+      [email, correo.asunto],
+    );
+    if (!reciente) await enviarCorreo(email, correo);
+  }
   redirect("/recuperar?enviado=1");
 }
 
@@ -557,6 +594,8 @@ export async function accionActivar(_: Estado, f: FormData): Promise<Estado> {
     if (clave.length < 8) return { error: "La clave tiene que tener al menos 8 caracteres." };
     if (clave !== String(f.get("clave2") ?? "")) return { error: "Las dos claves no coinciden." };
     await cambiarClave(Number(m), hashClave(clave));
+    // Con clave nueva, la cuenta deja de estar frenada por intentos fallidos.
+    await sqlUno("delete from intentos where tipo = 'ingreso' and clave = (select email from miembros where id = $1) returning id", [Number(m)]);
     await abrirSesion(Number(m));
     redirect(actual.rol === "admin" ? "/admin" : "/panel");
   }
@@ -586,6 +625,7 @@ export async function enviarPropuesta(_: Estado, f: FormData): Promise<Estado> {
   if (!nombreVisible) return { error: "Escribí el nombre de la empresa." };
   if (!contacto) return { error: "Decinos con quién hablar." };
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await visitanteFrenado("propuesta", 6)) return RECHAZO_FRENO;
   if (await demasiadasPropuestas(proyecto.id, email))
     return { error: "Ya recibimos varias propuestas hoy. Si necesitás mandar otra, escribinos por correo." };
   await crearPropuesta(proyecto.id, {
@@ -656,6 +696,7 @@ export async function pedirAccesoSocio(_: Estado, f: FormData): Promise<Estado> 
   if (esRobot(f)) return RECHAZO_ROBOT;
   const email = texto(f, "email").toLowerCase().slice(0, 120);
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await visitanteFrenado("socio", 12)) return RECHAZO_FRENO;
   const socioId = await socioPorEmail(email);
 
   // En la demo los correos de ejemplo no existen y puede no haber envío real: se entra directo.
@@ -753,6 +794,7 @@ export async function enviarConsultaServicio(_: Estado, f: FormData): Promise<Es
   if (!entidad) return { error: "Escribí el nombre del club o la entidad." };
   if (!contacto) return { error: "Decinos con quién hablar." };
   if (!CORREO_VALIDO.test(email)) return { error: "Revisá el correo electrónico." };
+  if (await visitanteFrenado("consulta", 6)) return RECHAZO_FRENO;
   if (await demasiadasConsultas(email)) return { error: "Ya recibimos tu consulta. Si necesitás sumar algo, respondé el correo que te mandemos." };
   await crearConsulta({
     entidad,

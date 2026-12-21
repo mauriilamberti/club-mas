@@ -5,7 +5,10 @@ import { CLAVE_DEMO, MODO_DEMO } from "@/lib/config";
 import { miembroActual } from "@/lib/sesion";
 import { Formulario } from "@/components/formularios";
 
-export const metadata = { title: "Ingresar" };
+export const metadata = {
+  title: "Ingresar",
+  description: "Acceso al panel para clubes, deportistas y el equipo de Club +.",
+};
 
 const accesos = [
   ["gorriti@clubmas.demo", "Entrar como Club Gorriti", "Panel del club: aportes, transferencias por confirmar, rendición y compartir."],

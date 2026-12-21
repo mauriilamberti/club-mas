@@ -8,7 +8,7 @@ import { consultarPago, mercadoPagoActivo } from "@/lib/mercadopago";
 import { Barra } from "@/components/avance";
 import { Tilde, fraseTexto } from "@/components/piezas";
 
-export const metadata = { title: "Gracias" };
+export const metadata = { title: "Gracias", robots: { index: false } };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ payment_id?: string; fallo?: string }> };
 

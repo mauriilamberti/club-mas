@@ -32,6 +32,11 @@ export function comisionDe(recaudado: number, arrastre = 0) {
   return Math.round(Math.max(0, recaudado - arrastre) * COMISION);
 }
 
+/** Lo que queda después de la compra: recaudado menos comisión de Club + (solo sobre lo nuevo) menos lo gastado. */
+export function calcularSobrante(recaudado: number, gastado: number, arrastre = 0) {
+  return Math.max(0, recaudado - comisionDe(recaudado, arrastre) - gastado);
+}
+
 /**
  * La meta que se publica ya incluye comisiones: presupuesto × este factor,
  * redondeado a miles. Ejemplo: presupuesto $500.000, meta $590.000.
