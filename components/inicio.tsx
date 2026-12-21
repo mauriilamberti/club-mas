@@ -32,27 +32,6 @@ function TarjetaFoto({ p, sello }: { p: Proyecto; sello?: string }) {
   );
 }
 
-function Cifras({ proyectos }: { proyectos: Proyecto[] }) {
-  const total = proyectos.reduce((s, p) => s + p.recaudado, 0);
-  const aportes = proyectos.reduce((s, p) => s + p.aportes, 0);
-  return (
-    <dl className="op-cifras">
-      <div>
-        <dt>{pesos(total)}</dt>
-        <dd>juntados en las etapas en curso</dd>
-      </div>
-      <div>
-        <dt>{aportes}</dt>
-        <dd>aportes de vecinos e hinchas</dd>
-      </div>
-      <div>
-        <dt>{proyectos.length}</dt>
-        <dd>proyectos activos</dd>
-      </div>
-    </dl>
-  );
-}
-
 const PASOS = [
   ["Elegís un proyecto", "Cada uno dice qué se compra, cuánto sale y cuánto falta. El presupuesto lo revisa Club +."],
   ["Aportás en dos minutos", "Con Mercado Pago o transferencia al club, desde $2.000 y sin registrarte."],
@@ -128,57 +107,20 @@ function BandaClubes() {
   );
 }
 
-/* ── Opción A: la marca primero ── */
-export function OpcionA({ proyectos, destacado, ligas, deportistas }: DatosInicio) {
-  const otros = proyectos.filter((p) => p.id !== destacado?.id);
-  return (
-    <div className="op op-a entra">
-      <section className="a-hero">
-        <div className="a-texto">
-          <p className="rotulo azul">Aportes para el deporte de Jujuy</p>
-          <h1 className="frase a-titulo">
-            Entre todos somos más club<span className="punto">.</span>
-          </h1>
-          <p className="a-bajada">
-            Aportá a proyectos concretos de clubes y deportistas jujeños. Cada uno tiene presupuesto revisado y se rinde
-            con fotos.
-          </p>
-          <div className="a-botones">
-            <Link href="#proyectos" className="boton grande">
-              Ver proyectos <span className="mas" aria-hidden="true">+</span>
-            </Link>
-            <Link href="/como-funciona" className="boton secundario">Cómo funciona</Link>
-          </div>
-          <Cifras proyectos={proyectos} />
-        </div>
-        {destacado && (
-          <div className="a-destacado">
-            <TarjetaFoto p={destacado} sello="Proyecto destacado" />
-          </div>
-        )}
-      </section>
-
-      <section id="proyectos">
-        <h2 className="op-h2">Proyectos para aportar hoy</h2>
-        <div className="grilla-tf">
-          {otros.map((p) => (
-            <TarjetaFoto key={p.id} p={p} />
-          ))}
-        </div>
-      </section>
-
-      <Pasos />
-      <Explorar ligas={ligas} deportistas={deportistas} />
-      <BandaClubes />
-    </div>
-  );
-}
-
-/* ── Opción B: el proyecto al frente, en oscuro ── */
-export function OpcionB({ proyectos, destacado, ligas, deportistas }: DatosInicio) {
+/** Inicio: el proyecto destacado al frente, sobre azul marino. */
+export function InicioSitio({ proyectos, destacado, ligas, deportistas }: DatosInicio) {
   const otros = proyectos.filter((p) => p.id !== destacado?.id);
   return (
     <div className="op op-b entra">
+      {!destacado && (
+        <section className="b-hero b-vacio">
+          <div className="b-texto">
+            <p className="b-lema">Entre todos somos más club.</p>
+            <h1 className="frase b-titulo">Aportá a un proyecto de tu club.</h1>
+            <p className="b-nota">Todavía no hay proyectos publicados.</p>
+          </div>
+        </section>
+      )}
       {destacado && (
         <section className="b-hero">
           <div className="b-texto">
@@ -199,7 +141,11 @@ export function OpcionB({ proyectos, destacado, ligas, deportistas }: DatosInici
               <Link href={`/proyectos/${destacado.slug}`} className="boton grande claro">
                 Aportar a este proyecto <span className="mas" aria-hidden="true">+</span>
               </Link>
-              <Link href="#proyectos" className="b-otro">Ver los otros {otros.length} proyectos</Link>
+              {otros.length > 0 && (
+                <Link href="#proyectos" className="b-otro">
+                  {otros.length === 1 ? "Ver el otro proyecto" : `Ver los otros ${otros.length} proyectos`}
+                </Link>
+              )}
             </div>
           </div>
           <Link href={`/proyectos/${destacado.slug}`} className="b-dibujo" aria-label={destacado.titulo}>
@@ -214,67 +160,18 @@ export function OpcionB({ proyectos, destacado, ligas, deportistas }: DatosInici
         <li><b>Rendición con fotos</b>Ves la compra hecha y el antes y el después.</li>
       </ul>
 
+      {otros.length > 0 && (
       <section id="proyectos">
         <h2 className="op-h2">Más proyectos</h2>
-        <div className="b-lista">
+        <div className="grilla-tf">
           {otros.map((p) => (
-            <Link key={p.id} href={`/proyectos/${p.slug}`} className="b-fila">
-              <span className="tf-dibujo"><EscenaViva escena={p.escena} pct={p.pct} /></span>
-              <span className="tf-cuerpo">
-                <ClubChico p={p} />
-                <span className="frase tf-frase"><Frase p={p} /></span>
-                <Barra pct={p.pct} />
-                <span className="bajo-barra">
-                  <span><b>{p.pct}%</b> de {pesos(p.meta)}</span>
-                  <span>{plazoTexto(p) || etapaTexto(p)}</span>
-                </span>
-              </span>
-            </Link>
+            <TarjetaFoto key={p.id} p={p} />
           ))}
         </div>
       </section>
+      )}
 
       <Pasos titulo="Aportar es así de simple" />
-      <Explorar ligas={ligas} deportistas={deportistas} />
-      <BandaClubes />
-    </div>
-  );
-}
-
-/* ── Opción C: todos los proyectos a la vista ── */
-export function OpcionC({ proyectos, destacado, ligas, deportistas }: DatosInicio) {
-  const orden = [...proyectos].sort((a, b) => b.pct - a.pct);
-  return (
-    <div className="op op-c entra">
-      <section className="c-hero">
-        <h1 className="frase c-titulo">
-          Elegí a quién bancar<span className="punto">.</span>
-        </h1>
-        <p className="a-bajada">
-          Proyectos de clubes y deportistas de Jujuy, con presupuesto revisado y rendición con fotos. Aportás en dos
-          minutos, sin registrarte.
-        </p>
-        <div className="c-filtros" role="group" aria-label="Filtrar proyectos">
-          <span className="chip activo">Todos</span>
-          <span className="chip">Clubes</span>
-          <span className="chip">Deportistas</span>
-          {ligas.map((l) => (
-            <span key={l.id} className="chip">{l.nombre}</span>
-          ))}
-          <span className="chip">Por terminar</span>
-        </div>
-      </section>
-
-      <section id="proyectos" className="grilla-tf c-grilla">
-        {orden.map((p) => (
-          <TarjetaFoto key={p.id} p={p} sello={p.id === destacado?.id ? "Más cerca de la meta" : undefined} />
-        ))}
-      </section>
-
-      <section className="c-cifras">
-        <Cifras proyectos={proyectos} />
-      </section>
-      <Pasos />
       <Explorar ligas={ligas} deportistas={deportistas} />
       <BandaClubes />
     </div>
