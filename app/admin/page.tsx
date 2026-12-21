@@ -9,6 +9,13 @@ import { ESCENAS } from "@/components/escenas";
 import { consultasNuevas } from "@/lib/servicios";
 import { cambiosPendientes, clubesSinAcuerdo } from "@/lib/tramites";
 import { Actualizar } from "@/components/panel";
+import { Flecha, Tilde } from "@/components/piezas";
+
+/** "1 proyecto" o "3 proyectos". Sin el número cuando el número ya se muestra aparte. */
+function plural(n: number, uno: string, varios: string, conNumero = true) {
+  const texto = n === 1 ? uno : varios;
+  return conNumero ? `${n} ${texto}` : texto;
+}
 
 export default async function Admin({ searchParams }: { searchParams: Promise<{ reiniciado?: string; falta?: string; bloqueo?: string }> }) {
   // Cada parte del tablero se pide por separado: si una falla, el resto se muestra igual.
@@ -38,6 +45,18 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
   const total = clubes.reduce((a, c) => a + c.recaudado, 0);
   const { reiniciado, falta, bloqueo } = await searchParams;
 
+  // Lo que espera una acción del equipo, de lo más urgente a lo menos. Solo se muestra lo que tiene algo.
+  const tareas = [
+    { n: proyectos.length, href: "#proyectos", texto: plural(proyectos.length, "proyecto por revisar", "proyectos por revisar", false), ayuda: "Aprobar y publicar, o devolver al club.", urgente: true },
+    { n: rendiciones.length, href: "#rendiciones", texto: plural(rendiciones.length, "rendición por revisar", "rendiciones por revisar", false), ayuda: "Al aprobar se abre la etapa siguiente.", urgente: true },
+    { n: cambiosAlias.length, href: "#alias", texto: plural(cambiosAlias.length, "cambio de alias por aprobar", "cambios de alias por aprobar", false), ayuda: "La cuenta nueva no se muestra hasta que la apruebes.", urgente: true },
+    { n: atrasadas.length, href: "#atrasadas", texto: plural(atrasadas.length, "rendición atrasada", "rendiciones atrasadas", false), ayuda: "Pasaron los 30 días para rendir.", urgente: false },
+    { n: porVencer.length, href: "#por-vencer", texto: plural(porVencer.length, "etapa vence esta semana", "etapas vencen esta semana", false), ayuda: "Conviene avisarle al club para que la mueva.", urgente: false },
+    { n: t.propuestasNuevas, href: "/admin/empresas", texto: plural(t.propuestasNuevas, "propuesta de empresa sin contactar", "propuestas de empresas sin contactar", false), ayuda: "Están en Empresas.", urgente: false },
+    { n: consultas, href: "/admin/servicios", texto: plural(consultas, "consulta de Club + Servicios sin contactar", "consultas de Club + Servicios sin contactar", false), ayuda: "Están en Servicios.", urgente: false },
+    { n: sinAcuerdo.length, href: "/admin/clubes", texto: plural(sinAcuerdo.length, "entidad con proyecto y sin acuerdo firmado", "entidades con proyecto y sin acuerdo firmado", false), ayuda: sinAcuerdo.map((c) => c.nombre).join(", "), urgente: false },
+  ].filter((x) => x.n > 0);
+
   return (
     <>
       <Actualizar segundos={15} />
@@ -62,31 +81,138 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           <div><b>{t.proyectosActivos}</b><span>proyectos activos en {t.clubes} clubes</span></div>
           <div className={esperan ? "atencion" : undefined}><b>{esperan}</b><span>esperan tu revisión</span></div>
         </div>
-        <div style={{ borderTop: "2px solid var(--marino)" }}>
-          <div className="fila"><span className="gris">Proyectos por revisar</span><b>{t.proyectosPorRevisar}</b></div>
-          <div className="fila"><span className="gris">Rendiciones por revisar</span><b>{t.rendicionesPorRevisar}</b></div>
-          <div className="fila">
-            <span className="gris">Transferencias que los clubes tienen por confirmar</span>
-            <Link href="/admin/aportes?estado=pendiente" className="fuerte">{t.transferenciasPorConfirmar}</Link>
-          </div>
-          <div className="fila">
-            <span className="gris">Propuestas de empresas sin contactar</span>
-            <Link href="/admin/empresas" className="fuerte">{t.propuestasNuevas}</Link>
-          </div>
-          <div className="fila">
-            <span className="gris">Consultas de Club + Servicios sin contactar</span>
-            <Link href="/admin/servicios" className="fuerte">{consultas}</Link>
-          </div>
-          <div className="fila">
-            <span className="gris">Entidades con proyecto y sin acuerdo firmado cargado</span>
-            <b>{sinAcuerdo.length}</b>
-          </div>
-        </div>
       </section>
 
+      <section className="columna" style={{ gap: 12 }}>
+        <h2 className="adm-h2">Para hacer</h2>
+        {tareas.length === 0 && (
+          <p className="adm-al-dia">
+            <Tilde lado={18} /> Estás al día. No hay nada esperando al equipo.
+          </p>
+        )}
+        {tareas.length > 0 && (
+          <div className="tareas">
+            {tareas.map((x) => {
+              const dentro = (
+                <>
+                  <b className={x.urgente ? "tarea-n urgente" : "tarea-n"}>{x.n}</b>
+                  <span className="tarea-texto">
+                    {x.texto}
+                    <span className="chico">{x.ayuda}</span>
+                  </span>
+                  <Flecha />
+                </>
+              );
+              return x.href.startsWith("#") ? (
+                <a key={x.href} href={x.href} className="tarea">{dentro}</a>
+              ) : (
+                <Link key={x.href} href={x.href} className="tarea">{dentro}</Link>
+              );
+            })}
+          </div>
+        )}
+        {t.transferenciasPorConfirmar > 0 && (
+          <p className="chico">
+            Además, los clubes tienen <Link href="/admin/aportes?estado=pendiente" className="enlace">{plural(t.transferenciasPorConfirmar, "transferencia", "transferencias")} por confirmar</Link>. Eso lo resuelve cada club desde su panel.
+          </p>
+        )}
+      </section>
+
+      {proyectos.length > 0 && (
+        <section className="columna adm-seccion-b" id="proyectos">
+          <h2 className="adm-h2">Proyectos por revisar <span className="adm-cuenta">{proyectos.length}</span></h2>
+          {proyectos.map((p, i) => (
+            <div key={p.id} className="bloque azul-b">
+              <p className="chico">
+                {p.clubNombre}
+                {sinAcuerdo.some((c) => c.id === p.clubId) && <> · <Link href={`/admin/clubes/${p.clubId}#acuerdo`} className="enlace">Falta cargar el acuerdo firmado</Link></>}
+              </p>
+              <p className="subtitulo">{p.titulo}</p>
+              <p className="frase frase-m">Faltan <span className="azul">{pesos(etapasPorProyecto[i][0]?.meta ?? 0)}</span> para {p.necesidad}.</p>
+              <p className="parrafo">{p.descripcion || "Sin descripción."}</p>
+              <div>
+                {etapasPorProyecto[i].map((e) => (
+                  <div key={e.id} className="fila">
+                    <span>
+                      Etapa {e.numero} · {e.titulo}
+                      <span className="chico" style={{ display: "block" }}>
+                        {e.cotizacionId ? <a href={`/api/archivos/${e.cotizacionId}`} className="enlace" target="_blank" rel="noreferrer">Ver cotización</a> : "Sin cotización"}
+                      </span>
+                    </span>
+                    <span className="gris">presupuesto {pesos(e.presupuesto)} · meta <b className="fuerte">{pesos(e.meta)}</b></span>
+                  </div>
+                ))}
+              </div>
+              <form className="acciones" style={{ alignItems: "flex-end" }}>
+                <input type="hidden" name="id" value={p.id} />
+                <input type="hidden" name="titulo" value={p.titulo} />
+                <label className="campo" style={{ flexBasis: "100%" }}>
+                  Observaciones para el club, si lo devolvés
+                  <textarea name="observaciones" rows={2} maxLength={600} placeholder="Qué tiene que corregir. Le llega por correo y lo ve en su panel." />
+                </label>
+                <label className="campo">
+                  Dibujo del proyecto
+                  <select name="escena" defaultValue="generica">
+                    {Object.entries(ESCENAS).map(([clave, e]) => (
+                      <option key={clave} value={clave}>{e.nombre}</option>
+                    ))}
+                  </select>
+                </label>
+                <button formAction={accionPublicar} className="boton chico-b">Aprobar y publicar</button>
+                <button formAction={accionDevolver} className="boton secundario chico-b">Devolver al club</button>
+              </form>
+              <p className="chico">Al publicar se abre la etapa 1 con 30 días de plazo.</p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {rendiciones.length > 0 && (
+        <section className="columna adm-seccion-b" id="rendiciones">
+          <h2 className="adm-h2">Rendiciones por revisar <span className="adm-cuenta">{rendiciones.length}</span></h2>
+          {rendiciones.map((r) => (
+            <div key={r.id} className="bloque azul-b">
+              <p className="chico">{r.club} · {r.proyecto_titulo}</p>
+              <p className="subtitulo">Etapa {r.numero} · {r.etapa_titulo}</p>
+              <div>
+                <div className="fila"><span className="gris">Recaudado (meta {pesos(r.meta)})</span><b>{pesos(r.recaudado)}</b></div>
+                <div className="fila"><span className="gris">Comisión de Club +</span><b>{pesos(comisionDe(r.recaudado, r.arrastre))}</b></div>
+                <div className="fila"><span className="gris">Gastado · {r.proveedor} · {fechaLarga(r.fecha_compra)}</span><b>{pesos(r.monto_gastado)}</b></div>
+                <div className="fila"><span className="gris">Sobrante que pasa a la etapa siguiente</span><b>{pesos(r.sobrante)}</b></div>
+              </div>
+              {r.texto && <p className="parrafo">{r.texto}</p>}
+              <p className="chico">
+                {r.factura_id ? <a className="enlace" href={`/api/archivos/${r.factura_id}`} target="_blank">Ver factura</a> : "Sin factura adjunta"}
+                {" · "}
+                {r.foto_antes_id ? <a className="enlace" href={`/api/archivos/${r.foto_antes_id}`} target="_blank">Foto de antes</a> : "Sin foto de antes"}
+                {" · "}
+                {r.foto_despues_id ? <a className="enlace" href={`/api/archivos/${r.foto_despues_id}`} target="_blank">Foto de después</a> : "Sin foto de después"}
+              </p>
+              {r.monto_gastado > (r.recaudado - comisionDe(r.recaudado, r.arrastre)) && (
+                <p className="nota fuerte">
+                  Ojo: declara un gasto de {pesos(r.monto_gastado)} y lo disponible era {pesos((r.recaudado - comisionDe(r.recaudado, r.arrastre)))}.
+                  La diferencia de {pesos(r.monto_gastado - (r.recaudado - comisionDe(r.recaudado, r.arrastre)))} la puso el club.
+                </p>
+              )}
+              <form className="acciones" style={{ alignItems: "flex-end" }}>
+                <input type="hidden" name="id" value={r.id} />
+                <input type="hidden" name="titulo" value={`${r.proyecto_titulo}, etapa ${r.numero}`} />
+                <label className="campo" style={{ flexBasis: "100%" }}>
+                  Correcciones que pedís, si la devolvés
+                  <textarea name="observaciones" rows={2} maxLength={600} placeholder="Por ejemplo: falta la factura, la foto no corresponde." />
+                </label>
+                <button formAction={accionAprobarRendicion} className="boton chico-b">Aprobar rendición</button>
+                <button formAction={accionDevolverRendicion} className="boton secundario chico-b">Pedir correcciones</button>
+              </form>
+              <p className="chico">Al aprobar se publica la rendición, se avisa por correo a quienes aportaron y se abre la etapa siguiente.</p>
+            </div>
+          ))}
+        </section>
+      )}
+
       {cambiosAlias.length > 0 && (
-        <section className="columna">
-          <h2 className="titulo">Cambios de alias por aprobar<span className="punto">.</span></h2>
+        <section className="columna adm-seccion-b" id="alias">
+          <h2 className="adm-h2">Cambios de alias por aprobar <span className="adm-cuenta">{cambiosAlias.length}</span></h2>
           <div style={{ borderTop: "2px solid var(--marino)" }}>
             {cambiosAlias.map((c) => (
               <div key={c.id} className="fila">
@@ -102,8 +228,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       )}
 
       {atrasadas.length > 0 && (
-        <section className="columna">
-          <h2 className="titulo">Rendiciones atrasadas<span className="punto">.</span></h2>
+        <section className="columna adm-seccion-b" id="atrasadas">
+          <h2 className="adm-h2">Rendiciones atrasadas <span className="adm-cuenta">{atrasadas.length}</span></h2>
           <p className="parrafo">Pasaron los 30 días para rendir. La página de cada proyecto ya lo muestra.</p>
           <div style={{ borderTop: "2px solid var(--marino)" }}>
             {atrasadas.map((e) => (
@@ -119,10 +245,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         </section>
       )}
 
-      <section className="columna">
-        <h2 className="titulo">Etapas por vencer<span className="punto">.</span></h2>
-        {porVencer.length === 0 && <p className="parrafo">Ninguna etapa vence en los próximos 7 días.</p>}
-        {porVencer.length > 0 && (
+      {porVencer.length > 0 && (
+        <section className="columna adm-seccion-b" id="por-vencer">
+          <h2 className="adm-h2">Etapas por vencer <span className="adm-cuenta">{porVencer.length}</span></h2>
+          <p className="parrafo">Vencen en los próximos 7 días.</p>
           <div style={{ borderTop: "2px solid var(--marino)" }}>
             {porVencer.map((e) => (
               <div key={e.slug + e.numero} className="fila">
@@ -136,101 +262,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
               </div>
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      <section className="columna">
-        <h2 className="titulo">Proyectos por revisar<span className="punto">.</span></h2>
-        {proyectos.length === 0 && <p className="parrafo">No hay proyectos esperando revisión.</p>}
-        {proyectos.map((p, i) => (
-          <div key={p.id} className="bloque azul-b">
-            <p className="chico">
-              {p.clubNombre}
-              {sinAcuerdo.some((c) => c.id === p.clubId) && <> · <Link href={`/admin/clubes/${p.clubId}#acuerdo`} className="enlace">Falta cargar el acuerdo firmado</Link></>}
-            </p>
-            <p className="subtitulo">{p.titulo}</p>
-            <p className="frase frase-m">Faltan <span className="azul">{pesos(etapasPorProyecto[i][0]?.meta ?? 0)}</span> para {p.necesidad}.</p>
-            <p className="parrafo">{p.descripcion || "Sin descripción."}</p>
-            <div>
-              {etapasPorProyecto[i].map((e) => (
-                <div key={e.id} className="fila">
-                  <span>
-                    Etapa {e.numero} · {e.titulo}
-                    <span className="chico" style={{ display: "block" }}>
-                      {e.cotizacionId ? <a href={`/api/archivos/${e.cotizacionId}`} className="enlace" target="_blank" rel="noreferrer">Ver cotización</a> : "Sin cotización"}
-                    </span>
-                  </span>
-                  <span className="gris">presupuesto {pesos(e.presupuesto)} · meta <b className="fuerte">{pesos(e.meta)}</b></span>
-                </div>
-              ))}
-            </div>
-            <form className="acciones" style={{ alignItems: "flex-end" }}>
-              <input type="hidden" name="id" value={p.id} />
-              <input type="hidden" name="titulo" value={p.titulo} />
-              <label className="campo" style={{ flexBasis: "100%" }}>
-                Observaciones para el club, si lo devolvés
-                <textarea name="observaciones" rows={2} maxLength={600} placeholder="Qué tiene que corregir. Le llega por correo y lo ve en su panel." />
-              </label>
-              <label className="campo">
-                Dibujo del proyecto
-                <select name="escena" defaultValue="generica">
-                  {Object.entries(ESCENAS).map(([clave, e]) => (
-                    <option key={clave} value={clave}>{e.nombre}</option>
-                  ))}
-                </select>
-              </label>
-              <button formAction={accionPublicar} className="boton chico-b">Aprobar y publicar</button>
-              <button formAction={accionDevolver} className="boton secundario chico-b">Devolver al club</button>
-            </form>
-            <p className="chico">Al publicar se abre la etapa 1 con 30 días de plazo.</p>
-          </div>
-        ))}
-      </section>
-
-      <section className="columna">
-        <h2 className="titulo">Rendiciones por revisar<span className="punto">.</span></h2>
-        {rendiciones.length === 0 && <p className="parrafo">No hay rendiciones esperando revisión.</p>}
-        {rendiciones.map((r) => (
-          <div key={r.id} className="bloque azul-b">
-            <p className="chico">{r.club} · {r.proyecto_titulo}</p>
-            <p className="subtitulo">Etapa {r.numero} · {r.etapa_titulo}</p>
-            <div>
-              <div className="fila"><span className="gris">Recaudado (meta {pesos(r.meta)})</span><b>{pesos(r.recaudado)}</b></div>
-              <div className="fila"><span className="gris">Comisión de Club +</span><b>{pesos(comisionDe(r.recaudado, r.arrastre))}</b></div>
-              <div className="fila"><span className="gris">Gastado · {r.proveedor} · {fechaLarga(r.fecha_compra)}</span><b>{pesos(r.monto_gastado)}</b></div>
-              <div className="fila"><span className="gris">Sobrante que pasa a la etapa siguiente</span><b>{pesos(r.sobrante)}</b></div>
-            </div>
-            {r.texto && <p className="parrafo">{r.texto}</p>}
-            <p className="chico">
-              {r.factura_id ? <a className="enlace" href={`/api/archivos/${r.factura_id}`} target="_blank">Ver factura</a> : "Sin factura adjunta"}
-              {" · "}
-              {r.foto_antes_id ? <a className="enlace" href={`/api/archivos/${r.foto_antes_id}`} target="_blank">Foto de antes</a> : "Sin foto de antes"}
-              {" · "}
-              {r.foto_despues_id ? <a className="enlace" href={`/api/archivos/${r.foto_despues_id}`} target="_blank">Foto de después</a> : "Sin foto de después"}
-            </p>
-            {r.monto_gastado > (r.recaudado - comisionDe(r.recaudado, r.arrastre)) && (
-              <p className="nota fuerte">
-                Ojo: declara un gasto de {pesos(r.monto_gastado)} y lo disponible era {pesos((r.recaudado - comisionDe(r.recaudado, r.arrastre)))}.
-                La diferencia de {pesos(r.monto_gastado - (r.recaudado - comisionDe(r.recaudado, r.arrastre)))} la puso el club.
-              </p>
-            )}
-            <form className="acciones" style={{ alignItems: "flex-end" }}>
-              <input type="hidden" name="id" value={r.id} />
-              <input type="hidden" name="titulo" value={`${r.proyecto_titulo}, etapa ${r.numero}`} />
-              <label className="campo" style={{ flexBasis: "100%" }}>
-                Correcciones que pedís, si la devolvés
-                <textarea name="observaciones" rows={2} maxLength={600} placeholder="Por ejemplo: falta la factura, la foto no corresponde." />
-              </label>
-              <button formAction={accionAprobarRendicion} className="boton chico-b">Aprobar rendición</button>
-              <button formAction={accionDevolverRendicion} className="boton secundario chico-b">Pedir correcciones</button>
-            </form>
-            <p className="chico">Al aprobar se publica la rendición, se avisa por correo a quienes aportaron y se abre la etapa siguiente.</p>
-          </div>
-        ))}
-      </section>
-
-      <section className="columna">
-        <h2 className="titulo">Números<span className="punto">.</span></h2>
+      <section className="columna adm-seccion-b">
+        <h2 className="adm-h2">Por club</h2>
         <div className="desplaza">
           <table className="tabla">
             <thead>
@@ -257,8 +293,8 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         </div>
       </section>
 
-      <section className="columna">
-        <h2 className="rotulo">Estado de la instalación</h2>
+      <section className="columna adm-seccion-b">
+        <h2 className="adm-h2">Estado de la instalación</h2>
         <div style={{ borderTop: "2px solid var(--marino)" }}>
           <div className="fila"><span className="gris">Base de datos</span><span>{usaBaseLocal() ? "Local de la demo (PGlite)" : "Postgres (DATABASE_URL)"}</span></div>
           <div className="fila"><span className="gris">Pagos</span><span>{mercadoPagoActivo() ? "Mercado Pago Checkout Pro" : "Pago simulado (sin credenciales)"}</span></div>

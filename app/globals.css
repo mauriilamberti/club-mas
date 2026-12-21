@@ -2037,3 +2037,101 @@ iframe.vista-correo {
     overflow: hidden;
   }
 }
+
+/* ── Tablero del equipo ── */
+.adm-h2 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.adm-cuenta {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--marino);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.adm-seccion-b {
+  scroll-margin-top: 72px;
+}
+.adm-al-dia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--fondo-suave);
+  font-size: 15px;
+  font-weight: 500;
+}
+.tareas {
+  display: grid;
+  gap: 10px;
+}
+.tarea {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 2px solid var(--linea);
+  border-radius: 14px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.tarea:hover {
+  border-color: var(--azul);
+  background: var(--fondo-suave);
+  color: var(--marino);
+}
+.tarea > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--azul);
+}
+.tarea-n {
+  flex: none;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--fondo-suave);
+  color: var(--marino);
+  font-size: 16px;
+  font-weight: 800;
+}
+.tarea-n.urgente {
+  background: var(--azul);
+  color: #fff;
+}
+.tarea-texto {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.tarea-texto::first-letter {
+  text-transform: uppercase;
+}
+.tarea-texto .chico {
+  display: block;
+  font-weight: 400;
+}
+@media (min-width: 1000px) {
+  .tareas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm-seccion-b {
+    scroll-margin-top: 24px;
+  }
+}
