@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { CORREO_CONTACTO } from "@/lib/config";
 
-export const metadata = { title: "Términos y condiciones" };
+export const metadata = {
+  title: "Términos y condiciones",
+  description: "Las reglas de Club + para quienes aportan y para los clubes y deportistas que publican proyectos.",
+};
 
 const secciones: [string, string[]][] = [
   ["Qué es Club +", [

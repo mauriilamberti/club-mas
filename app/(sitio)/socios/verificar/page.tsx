@@ -1,3 +1,4 @@
+import { anotarIntento, frenado, visitante } from "@/lib/frenos";
 import { verificarCredencial } from "@/lib/socios";
 import { Mases } from "@/components/socios";
 
@@ -9,7 +10,11 @@ type Props = { searchParams: Promise<{ n?: string; c?: string }> };
 export default async function Verificar({ searchParams }: Props) {
   const { n = "", c = "" } = await searchParams;
   const probado = Boolean(n && c);
-  const socio = probado ? await verificarCredencial(n, c) : null;
+  // Tope de intentos fallidos por visitante: el código es corto y no se tiene que poder adivinar probando.
+  const quien = await visitante();
+  const frenadoPorIntentos = probado && (await frenado("credencial", quien, 10, 15));
+  const socio = probado && !frenadoPorIntentos ? await verificarCredencial(n, c) : null;
+  if (probado && !frenadoPorIntentos && !socio) await anotarIntento("credencial", quien);
 
   return (
     <div className="angosta columna cuerpo entra" style={{ gap: 24 }}>
@@ -31,7 +36,10 @@ export default async function Verificar({ searchParams }: Props) {
           <p className="chico">Socio N.º {String(socio.id).padStart(5, "0")}. Pedile el DNI si querés confirmar el nombre.</p>
         </div>
       )}
-      {probado && !socio && (
+      {frenadoPorIntentos && (
+        <p className="error" role="alert">Hubo demasiados intentos seguidos. Esperá 15 minutos y probá de nuevo.</p>
+      )}
+      {probado && !socio && !frenadoPorIntentos && (
         <p className="error" role="alert">
           No coincide. Revisá el número y el código: el código cambia todos los días y tiene que ser el de hoy.
         </p>

@@ -57,8 +57,9 @@ export default async function Datos({ searchParams }: Props) {
             <h2 className="titulo">Borrar sus datos<span className="punto">.</span></h2>
             <p className="parrafo">
               Los aportes no se borran, porque son parte de las cuentas de cada proyecto y de la rendición, pero quedan
-              sin nombre, DNI ni correo, y dejan de verse en el muro. También se borra su credencial de socio y el
-              registro de los correos que le mandamos.
+              sin nombre, DNI ni correo, y dejan de verse en el muro. También se borran sus comprobantes de
+              transferencia, su credencial de socio, sus consultas de Club + Servicios, sus datos de contacto en
+              propuestas de empresa y el registro de los correos que le mandamos.
             </p>
             <Formulario accion={adminBorrarDatos} enviar="Borrar sus datos personales" secundario>
               <input type="hidden" name="email" value={correo} />

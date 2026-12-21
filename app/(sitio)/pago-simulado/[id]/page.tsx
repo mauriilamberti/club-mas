@@ -4,7 +4,7 @@ import { aportePorId } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
 import { mercadoPagoActivo } from "@/lib/mercadopago";
 
-export const metadata = { title: "Pago simulado" };
+export const metadata = { title: "Pago simulado", robots: { index: false } };
 
 /** Reemplaza a Mercado Pago mientras no hay credenciales cargadas. */
 export default async function PagoSimulado({ params }: { params: Promise<{ id: string }> }) {

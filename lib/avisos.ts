@@ -1,3 +1,4 @@
+import { limpiarIntentos } from "./frenos";
 import "server-only";
 import { sql } from "./db";
 import { enviarCorreo } from "./correo";
@@ -35,6 +36,7 @@ const HORAS_RECORDATORIO = 48;
 export async function tareasProgramadas() {
   // Aportes que alguien empezó y no terminó: se borran a los 7 días, con sus datos personales.
   await sql("delete from aportes where estado = 'iniciado' and creado_el < now() - interval '7 days'");
+  await limpiarIntentos();
 
   // Etapas a punto de vencer sin llegar a la meta.
   const porVencer = await sql<{ club_id: number; titulo: string; slug: string; numero: number; dias: number; falta: number }>(
