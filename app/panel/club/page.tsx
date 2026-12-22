@@ -6,14 +6,15 @@ import { exigirClub } from "@/lib/sesion";
 import { Formulario } from "@/components/formularios";
 import { CamposPerfil } from "@/components/editores";
 import { CuentaTransferencias } from "@/components/tramites";
+import { CuentaMercadoPago } from "@/components/mercadopago";
 import { cambioPendiente, ultimoCambioResuelto } from "@/lib/tramites";
 
 /** Identidad del club: lo que se ve en su sección del sitio. */
-export default async function PanelClub({ searchParams }: { searchParams: Promise<{ guardado?: string }> }) {
+export default async function PanelClub({ searchParams }: { searchParams: Promise<{ guardado?: string; mp?: string }> }) {
   const m = await exigirClub();
   const club = (await clubPorId(m.clubId))!;
   const [fotos, notas, pendiente, ultimo] = await Promise.all([fotosDeClub(club.id), notasDeClub(club.id), cambioPendiente(club.id), ultimoCambioResuelto(club.id)]);
-  const guardado = (await searchParams).guardado;
+  const { guardado, mp } = await searchParams;
 
   return (
     <>
@@ -65,6 +66,8 @@ export default async function PanelClub({ searchParams }: { searchParams: Promis
           </Formulario>
         )}
       </section>
+
+      <CuentaMercadoPago clubId={club.id} aviso={mp} />
 
       <CuentaTransferencias club={club} pendiente={pendiente} ultimo={ultimo} />
 

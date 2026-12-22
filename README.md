@@ -72,7 +72,8 @@ Después de cambiar `seed.sql` o el esquema: reiniciar los datos desde el panel 
 
 - **Sesión del panel**: cookie firmada con usuarios de ejemplo. Reemplazar `lib/sesion.ts` por Supabase Auth.
 - **Archivos** (comprobantes, facturas, fotos): se guardan en la base. Mudarlos a Supabase Storage, con bucket privado para comprobantes y facturas.
-- **Mercado Pago**: cobra con una sola cuenta. Falta que cada club conecte la suya (OAuth) y cobrar la comisión con `marketplace_fee`. La integración real está escrita pero no se probó con credenciales.
+- **Mercado Pago**: con `MP_CLIENT_ID` y `MP_CLIENT_SECRET` cada entidad conecta su cuenta desde su panel (OAuth), cobra ahí y la comisión de Club + se separa en el mismo pago (`marketplace_fee`). Está escrito pero no se probó contra Mercado Pago con credenciales reales: hay que hacer un aporte de prueba antes de abrir un proyecto.
+- **Paso a real**: la página `/admin/lanzamiento` lista lo que falta y borra los datos de ejemplo creando el primer usuario real.
 - **Sobrante**: se calcula como recaudado − 10% − gastado. No descuenta la comisión de Mercado Pago.
 - **Un proyecto activo por club**: si un club tiene dos publicados, el panel muestra el más antiguo.
 - Sin transacciones de base de datos, sin límite de intentos en los formularios, sin políticas RLS.

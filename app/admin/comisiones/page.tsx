@@ -59,6 +59,8 @@ export default async function Comisiones({ searchParams }: { searchParams: Promi
         </div>
         <p className="chico">
           En curso: comisión estimada de etapas que todavía no se rindieron. Para facturar: etapas con rendición aprobada.
+          Cobrado suma los pagos que anotás acá y lo que Mercado Pago ya separó para Club + en cada aporte
+          {cuentas.some((c) => c.cobradoMp > 0) ? ` (${pesos(cuentas.reduce((s, c) => s + c.cobradoMp, 0))} hasta hoy)` : ""}: eso no hay que anotarlo.
         </p>
       </section>
 

@@ -4,7 +4,7 @@ import { etapasDeProyecto, etapasPorVencer, proyectosEnRevision, rendicionesAtra
 import { COMISION, comisionDe, MODO_DEMO } from "@/lib/config";
 import { usaBaseLocal } from "@/lib/db";
 import { fechaLarga, pesos } from "@/lib/formato";
-import { mercadoPagoActivo } from "@/lib/mercadopago";
+import { mercadoPagoActivo, repartoActivo } from "@/lib/mercadopago";
 import { ESCENAS } from "@/components/escenas";
 import { consultasNuevas } from "@/lib/servicios";
 import { cambiosPendientes, clubesSinAcuerdo } from "@/lib/tramites";
@@ -297,9 +297,10 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
         <h2 className="adm-h2">Estado de la instalación</h2>
         <div style={{ borderTop: "2px solid var(--marino)" }}>
           <div className="fila"><span className="gris">Base de datos</span><span>{usaBaseLocal() ? "Local de la demo (PGlite)" : "Postgres (DATABASE_URL)"}</span></div>
-          <div className="fila"><span className="gris">Pagos</span><span>{mercadoPagoActivo() ? "Mercado Pago Checkout Pro" : "Pago simulado (sin credenciales)"}</span></div>
+          <div className="fila"><span className="gris">Pagos</span><span>{repartoActivo() ? "Mercado Pago con reparto: cada entidad cobra en su cuenta" : mercadoPagoActivo() ? "Mercado Pago con una sola cuenta" : MODO_DEMO ? "Pago simulado (sin credenciales)" : "Solo transferencias"}</span></div>
           <div className="fila"><span className="gris">Correos</span><span>{process.env.RESEND_API_KEY ? "Resend" : "Solo se registran, no salen"}</span></div>
         </div>
+        <p className="chico"><Link className="enlace" href="/admin/lanzamiento">Ver qué falta para el lanzamiento</Link></p>
         {MODO_DEMO && (
           <form action={accionReiniciar}>
             <button className="boton secundario chico-b">Reiniciar los datos de ejemplo</button>

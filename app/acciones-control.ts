@@ -1,9 +1,11 @@
 "use server";
 
+import { timingSafeEqual } from "node:crypto";
 import { redirect } from "next/navigation";
 import type { Estado } from "@/app/acciones";
 import { aportePorId, clubPorId, confirmarAporte, rechazarAporte, registrarPagoEmpresa } from "@/lib/datos";
-import { sqlUno } from "@/lib/db";
+import { sqlUno, vaciarParaLanzar } from "@/lib/db";
+import { hashClave } from "@/lib/claves";
 import {
   activarUsuario,
   borrarDatosDePersona,
@@ -26,9 +28,9 @@ import {
 import { enviarCorreo } from "@/lib/correo";
 import * as plantillas from "@/lib/plantillas";
 import { fechaLarga, pesos } from "@/lib/formato";
-import { TIPOS_ENTIDAD } from "@/lib/config";
+import { MODO_DEMO, TIPOS_ENTIDAD } from "@/lib/config";
 import { enlaceActivacion } from "@/lib/invitaciones";
-import { exigirAdmin } from "@/lib/sesion";
+import { abrirSesion, exigirAdmin } from "@/lib/sesion";
 
 // Acciones de control del equipo de Club +. Todas dejan una línea en el historial.
 
@@ -180,6 +182,37 @@ export async function adminInvitarEquipo(_: Estado, f: FormData): Promise<Estado
   await enviarCorreo(email, plantillas.invitacionEquipo({ nombre, quien: m.nombre, enlace: enlaceActivacion(id) }));
   await registrar(m, "Sumó a una persona al equipo", `${nombre} (${email})`);
   redirect("/admin/equipo?ok=1");
+}
+
+// ───────────────────────── Lanzamiento ─────────────────────────
+
+/** Paso a real: borra todo lo que hay (los datos de ejemplo) y crea el primer usuario del equipo. No se puede deshacer. */
+export async function adminVaciarParaLanzar(_: Estado, f: FormData): Promise<Estado> {
+  const m = await exigirAdmin();
+  const nombre = texto(f, "nombre").slice(0, 80);
+  const email = texto(f, "email").toLowerCase().slice(0, 120);
+  const clave = String(f.get("clave") ?? "");
+  // Solo mientras el sitio sigue en demo o conserva los usuarios de ejemplo: nunca sobre datos reales.
+  const ejemplos = await sqlUno<{ n: number }>("select count(*)::int as n from miembros where email like '%@clubmas.demo'");
+  if (!MODO_DEMO && !ejemplos?.n) return { error: "El sitio ya no tiene datos de ejemplo: no hay nada para borrar." };
+  if (!nombre) return { error: "Escribí tu nombre." };
+  if (!CORREO_VALIDO.test(email) || email.endsWith("@clubmas.demo")) return { error: "Escribí tu correo real." };
+  if (clave.length < 10) return { error: "La clave tiene que tener 10 caracteres o más." };
+  if (clave !== String(f.get("clave2") ?? "")) return { error: "Las dos claves no coinciden." };
+  // En la demo cualquiera entra al panel sin clave: este paso pide además una clave que solo está en Vercel.
+  const esperada = Buffer.from(process.env.LANZAMIENTO_CLAVE ?? "");
+  const recibida = Buffer.from(String(f.get("clave_lanzamiento") ?? ""));
+  if (esperada.length < 12) return { error: "Falta cargar LANZAMIENTO_CLAVE en Vercel (12 caracteres o más)." };
+  if (esperada.length !== recibida.length || !timingSafeEqual(esperada, recibida)) {
+    await registrar(m, "Intentó borrar los datos de ejemplo con una clave de lanzamiento equivocada");
+    return { error: "La clave de lanzamiento no coincide con la que está cargada en Vercel." };
+  }
+  if (texto(f, "confirmar") !== "BORRAR TODO") return { error: "Para confirmar, escribí BORRAR TODO, en mayúsculas." };
+
+  const id = await vaciarParaLanzar({ nombre, email, claveHash: hashClave(clave) });
+  await abrirSesion(id);
+  await registrar({ id, nombre }, "Borró los datos de ejemplo y creó el primer usuario del equipo", `Lo hizo desde la sesión de ${m.email}`);
+  redirect("/admin/lanzamiento?ok=1");
 }
 
 // ───────────────────────── Comisiones ─────────────────────────

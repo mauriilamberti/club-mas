@@ -650,12 +650,15 @@ export async function marcarPendiente(id: string, comprobanteId: string | null) 
  * Confirma un aporte. Es idempotente: si ya estaba confirmado no hace nada,
  * así el aviso de Mercado Pago puede llegar más de una vez sin duplicar.
  */
-export async function confirmarAporte(id: string, opciones: { miembroId?: number; mpPagoId?: string } = {}) {
+export async function confirmarAporte(
+  id: string,
+  opciones: { miembroId?: number; mpPagoId?: string; /** Comisión que Mercado Pago ya le pasó a Club + en este pago. */ comisionCobrada?: number } = {},
+) {
   const f = await sqlUno<F>(
     `update aportes set estado = 'confirmado', confirmado_el = now(),
-       resuelto_por = coalesce($2, resuelto_por), mp_pago_id = coalesce($3, mp_pago_id)
+       resuelto_por = coalesce($2, resuelto_por), mp_pago_id = coalesce($3, mp_pago_id), comision_cobrada = $4::int
      where id = $1 and estado in ('iniciado', 'pendiente') returning etapa_id`,
-    [id, opciones.miembroId ?? null, opciones.mpPagoId ?? null],
+    [id, opciones.miembroId ?? null, opciones.mpPagoId ?? null, opciones.comisionCobrada ?? 0],
   );
   if (!f) return false;
 

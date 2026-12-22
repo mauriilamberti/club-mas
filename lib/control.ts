@@ -286,7 +286,10 @@ export interface CuentaComision {
   /** Comisión estimada de etapas que todavía no se rindieron. */
   enCurso: number;
   facturado: number;
+  /** Lo cobrado: los pagos anotados a mano más lo que Mercado Pago ya separó en cada aporte. */
   cobrado: number;
+  /** La parte de lo cobrado que llegó sola por Mercado Pago. */
+  cobradoMp: number;
 }
 
 /** Cuenta de comisiones por club: lo que corresponde, lo facturado y lo cobrado. */
@@ -300,7 +303,11 @@ export async function cuentasComision() {
           join proyectos p on p.id = e.proyecto_id
           where p.club_id = c.id and a.estado = 'confirmado' and e.estado <> 'rendida'), 0)::int as "enCurso",
        coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'factura'), 0)::int as facturado,
-       coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'cobro'), 0)::int as cobrado
+       (coalesce((select sum(monto) from movimientos_comision m where m.club_id = c.id and m.tipo = 'cobro'), 0)
+          + coalesce((select sum(a.comision_cobrada) from aportes a join etapas e on e.id = a.etapa_id
+              join proyectos p on p.id = e.proyecto_id where p.club_id = c.id and a.estado = 'confirmado'), 0))::int as cobrado,
+       coalesce((select sum(a.comision_cobrada) from aportes a join etapas e on e.id = a.etapa_id
+          join proyectos p on p.id = e.proyecto_id where p.club_id = c.id and a.estado = 'confirmado'), 0)::int as "cobradoMp"
      from clubes c order by c.nombre`,
   );
 }
