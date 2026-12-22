@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { proyectoPorSlug } from "@/lib/datos";
-import { mercadoPagoActivo } from "@/lib/mercadopago";
+import { modoDePago } from "@/lib/mercadopago";
 import { FormularioAporte } from "@/components/aportar";
 
 export const metadata = { title: "Tu aporte" };
@@ -22,7 +22,7 @@ export default async function Aportar({ params, searchParams }: Props) {
           <Link href={`/proyectos/${p.slug}`}>{p.titulo}</Link> · {p.clubNombre}
         </p>
       </div>
-      <FormularioAporte slug={p.slug} montoInicial={monto} simulado={!mercadoPagoActivo()} />
+      <FormularioAporte slug={p.slug} montoInicial={monto} pago={await modoDePago(p.clubId)} />
     </div>
   );
 }

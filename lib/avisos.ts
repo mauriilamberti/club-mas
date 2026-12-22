@@ -1,4 +1,5 @@
 import { limpiarIntentos } from "./frenos";
+import { renovarCuentas } from "./mercadopago";
 import "server-only";
 import { sql } from "./db";
 import { enviarCorreo } from "./correo";
@@ -37,6 +38,7 @@ export async function tareasProgramadas() {
   // Aportes que alguien empezó y no terminó: se borran a los 7 días, con sus datos personales.
   await sql("delete from aportes where estado = 'iniciado' and creado_el < now() - interval '7 days'");
   await limpiarIntentos();
+  const cuentasRenovadas = await renovarCuentas();
 
   // Etapas a punto de vencer sin llegar a la meta.
   const porVencer = await sql<{ club_id: number; titulo: string; slug: string; numero: number; dias: number; falta: number }>(
@@ -112,5 +114,5 @@ export async function tareasProgramadas() {
     await avisarEquipo(plantillas.equipoRendicionAtrasada({ entidad: e.club, proyecto: e.titulo, numero: e.numero }));
   }
 
-  return { porRendir: porRendir.length, sinRendir: sinRendir.length, porVencer: porVencer.length, vencidas: vencidas.length, demoradas: demoradas.reduce((s, d) => s + d.n, 0) };
+  return { porRendir: porRendir.length, sinRendir: sinRendir.length, porVencer: porVencer.length, vencidas: vencidas.length, demoradas: demoradas.reduce((s, d) => s + d.n, 0), cuentasRenovadas };
 }

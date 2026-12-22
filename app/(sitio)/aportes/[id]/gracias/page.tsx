@@ -18,10 +18,10 @@ export default async function Gracias({ params, searchParams }: Props) {
   const consulta = await searchParams;
 
   // Vuelta desde Mercado Pago: se verifica el pago contra su API, no contra la dirección.
-  if (aporte.estado !== "confirmado" && consulta.payment_id && mercadoPagoActivo()) {
-    const pago = await consultarPago(consulta.payment_id);
+  if (aporte.estado !== "confirmado" && aporte.medio === "mercadopago" && consulta.payment_id && mercadoPagoActivo()) {
+    const pago = await consultarPago(consulta.payment_id, aporte.clubId);
     if (pago?.aprobado && pago.aporteId === aporte.id && pago.monto >= aporte.monto) {
-      await confirmarAporte(aporte.id, { mpPagoId: pago.id });
+      await confirmarAporte(aporte.id, { mpPagoId: pago.id, comisionCobrada: pago.comision });
       aporte = (await aportePorId(aporte.id))!;
     }
   }

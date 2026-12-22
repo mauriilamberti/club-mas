@@ -53,7 +53,7 @@ import { avisarDevolucion, cambiarClave, claveActual, devolverRendicion, miembro
 import { DIAS_MINIMOS_A_COMPETENCIA, esDeportista, MODO_DEMO, MONTO_MAXIMO, MONTO_MINIMO, TIPOS_ENTIDAD } from "@/lib/config";
 import type { TipoEntidad } from "@/lib/config";
 import { pesos } from "@/lib/formato";
-import { crearPreferencia, mercadoPagoActivo } from "@/lib/mercadopago";
+import { crearPreferencia, desconectarCuenta, modoDePago } from "@/lib/mercadopago";
 import { abrirSesion, exigirAdmin, exigirClub, ingresar, miembroActual, salir } from "@/lib/sesion";
 import { reiniciarDatos, sqlUno } from "@/lib/db";
 import { anotarIntento, frenado, olvidarIntentos, visitante, visitanteFrenado } from "@/lib/frenos";
@@ -105,6 +105,10 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
     return { error: "Hiciste varios intentos seguidos sin terminar el pago. Esperá un rato y probá de nuevo, o escribinos." };
   if (await visitanteFrenado("aporte", 20)) return RECHAZO_FRENO;
 
+  const pago = await modoDePago(proyecto.clubId);
+  if (medio === "mercadopago" && pago === "ninguno")
+    return { error: "Este proyecto recibe aportes por transferencia. Elegí esa opción." };
+
   const id = await crearAporte({
     etapaId: proyecto.etapaAportesId,
     monto,
@@ -119,10 +123,11 @@ export async function iniciarAporte(_: Estado, f: FormData): Promise<Estado> {
   if (medio === "transferencia") redirect(`/aportes/${id}/transferencia`);
 
   let destino = `/pago-simulado/${id}`;
-  if (mercadoPagoActivo()) {
+  if (pago === "mercadopago") {
     try {
       destino = await crearPreferencia({
         aporteId: id,
+        clubId: proyecto.clubId,
         monto,
         titulo: `Aporte a ${proyecto.titulo} · ${proyecto.clubNombre}`,
         email,
@@ -155,11 +160,19 @@ export async function enviarComprobante(_: Estado, f: FormData): Promise<Estado>
   redirect(`/aportes/${aporte.id}/pendiente`);
 }
 
+/** La entidad desconecta su cuenta de Mercado Pago: desde ese momento recibe solo transferencias. */
+export async function desconectarMercadoPago() {
+  const m = await exigirClub();
+  await desconectarCuenta(m.clubId);
+  await registrar(m, "Desconectó la cuenta de Mercado Pago de la entidad", m.clubNombre);
+  redirect("/panel/club?mp=desconectada#mercadopago");
+}
+
 /** Pantalla de pago simulado: solo existe cuando no hay credenciales de Mercado Pago. */
 export async function pagoSimulado(f: FormData) {
-  if (mercadoPagoActivo()) redirect("/");
   const aporte = await aportePorId(texto(f, "id"));
   if (!aporte || aporte.medio !== "mercadopago") redirect("/");
+  if ((await modoDePago(aporte.clubId)) !== "simulado") redirect("/");
   if (texto(f, "resultado") !== "aprobado") redirect(`/proyectos/${aporte.proyectoSlug}/aportar?monto=${aporte.monto}`);
   await confirmarAporte(aporte.id, { mpPagoId: "simulado" });
   redirect(`/aportes/${aporte.id}/gracias`);

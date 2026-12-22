@@ -44,11 +44,13 @@ const GRUPOS: { titulo: string | null; enlaces: Enlace[] }[] = [
       { href: "/admin/equipo", etiqueta: "Equipo", icono: "equipo" },
       { href: "/admin/datos", etiqueta: "Datos", icono: "datos" },
       { href: "/admin/historial", etiqueta: "Historial", icono: "historial" },
+      { href: "/admin/lanzamiento", etiqueta: "Lanzamiento", icono: "lanzamiento" },
     ],
   },
 ];
 
 const ICONOS = {
+  lanzamiento: <path d="M4 10l3.5 3.5L16 5M3 17h14" />,
   tablero: <path d="M3 3h6v8H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 13h6v4H3z" />,
   proyectos: <path d="M4 17V3M4 4h10l-2 3 2 3H4" />,
   aportes: <path d="M10 2v16M14 5.5H8.2a2.3 2.3 0 0 0 0 4.5h3.6a2.3 2.3 0 0 1 0 4.5H6" />,

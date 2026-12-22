@@ -78,7 +78,7 @@ export function AporteRapido({ slug }: { slug: string }) {
 }
 
 /** Pantalla de aporte: monto y datos en un solo paso. */
-export function FormularioAporte({ slug, montoInicial, simulado }: { slug: string; montoInicial: number; simulado: boolean }) {
+export function FormularioAporte({ slug, montoInicial, pago }: { slug: string; montoInicial: number; pago: "mercadopago" | "simulado" | "ninguno" }) {
   const m = useMonto(montoInicial);
   const [estado, accion, enviando] = useActionState<Estado, FormData>(iniciarAporte, {});
   return (
@@ -109,17 +109,21 @@ export function FormularioAporte({ slug, montoInicial, simulado }: { slug: strin
       </label>
       {estado.error && <p className="error" role="alert">{estado.error}</p>}
       <div className="columna" style={{ gap: 10 }}>
-        <button type="submit" name="medio" value="mercadopago" className="boton ancho" disabled={enviando || m.bajo}>
-          Pagar {pesos(m.monto)} con Mercado Pago
-        </button>
-        <button type="submit" name="medio" value="transferencia" className="boton secundario ancho" disabled={enviando || m.bajo}>
-          Prefiero transferir al club
+        {pago !== "ninguno" && (
+          <button type="submit" name="medio" value="mercadopago" className="boton ancho" disabled={enviando || m.bajo}>
+            Pagar {pesos(m.monto)} con Mercado Pago
+          </button>
+        )}
+        <button type="submit" name="medio" value="transferencia" className={pago === "ninguno" ? "boton ancho" : "boton secundario ancho"} disabled={enviando || m.bajo}>
+          {pago === "ninguno" ? `Aportar ${pesos(m.monto)} por transferencia` : "Prefiero transferir al club"}
         </button>
       </div>
       <p className="chico">
-        {simulado
+        {pago === "simulado"
           ? "Demo: no se cobra nada. El botón abre un pago simulado en lugar de Mercado Pago."
-          : "El pago se hace en Mercado Pago. Club + no ve ni guarda los datos de tu tarjeta."}{" "}
+          : pago === "ninguno"
+            ? "La transferencia va directo a la cuenta de la entidad. Después subís el comprobante y la entidad lo confirma."
+            : "El pago se hace en Mercado Pago y va directo a la cuenta de la entidad. Club + no ve ni guarda los datos de tu tarjeta."}{" "}
         Usamos tus datos solo para la constancia y los avisos del proyecto. <Link href="/privacidad" className="enlace">Privacidad</Link>.
       </p>
     </form>

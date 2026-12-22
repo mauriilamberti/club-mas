@@ -48,3 +48,21 @@ test("deportistas y parejas no son clubes", () => {
   assert.ok(esDeportista("pareja"));
   assert.ok(!esDeportista("club"));
 });
+
+test("un dato cifrado se recupera igual y no se lee si fue alterado", async () => {
+  const { cifrar, descifrar } = await import("../lib/claves.ts");
+  const guardado = cifrar("APP_USR-123-credencial");
+  assert.notEqual(guardado, "APP_USR-123-credencial");
+  assert.equal(descifrar(guardado), "APP_USR-123-credencial");
+  assert.notEqual(cifrar("APP_USR-123-credencial"), guardado);
+  const partes = guardado.split(".");
+  assert.equal(descifrar([partes[0], partes[1], partes[2].slice(0, -2) + "AA"].join(".")), null);
+  assert.equal(descifrar(null), null);
+  assert.equal(descifrar("cualquier cosa"), null);
+});
+
+test("la comisión que se separa en un pago de Mercado Pago es el 10% del aporte, en pesos enteros", () => {
+  assert.equal(comisionDe(5_000), 500);
+  assert.equal(comisionDe(1_000), 100);
+  assert.equal(comisionDe(2_555), 256);
+});

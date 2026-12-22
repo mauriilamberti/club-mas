@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 export function hashClave(clave: string) {
   const sal = randomBytes(16).toString("hex");
@@ -31,4 +31,32 @@ export function firmaValida(texto: string, firma: string) {
   const esperada = Buffer.from(firmar(texto));
   const recibida = Buffer.from(firma);
   return esperada.length === recibida.length && timingSafeEqual(esperada, recibida);
+}
+
+/**
+ * Cifra un dato sensible antes de guardarlo en la base (las credenciales de Mercado Pago de cada entidad).
+ * La llave sale de SESSION_SECRET: si esa variable cambia, las entidades tienen que volver a conectar su cuenta.
+ */
+export function cifrar(texto: string) {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", llave(), iv);
+  const cuerpo = Buffer.concat([c.update(texto, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), cuerpo].map((b) => b.toString("base64url")).join(".");
+}
+
+/** Devuelve null si el dato no se puede leer (llave distinta o dato alterado). */
+export function descifrar(guardado: string | null) {
+  const [iv, sello, cuerpo] = (guardado ?? "").split(".").map((x) => Buffer.from(x, "base64url"));
+  if (!iv || !sello || !cuerpo || iv.length !== 12) return null;
+  try {
+    const d = createDecipheriv("aes-256-gcm", llave(), iv);
+    d.setAuthTag(sello);
+    return Buffer.concat([d.update(cuerpo), d.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+function llave() {
+  return createHash("sha256").update(`cifrado:${secreto()}`).digest();
 }

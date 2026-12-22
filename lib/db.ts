@@ -2,7 +2,7 @@ import "server-only";
 import { readFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { hashClave } from "./claves";
-import { CLAVE_DEMO } from "./config";
+import { CLAVE_DEMO, MODO_DEMO } from "./config";
 
 /**
  * Acceso a la base de datos.
@@ -79,6 +79,10 @@ const MIGRACIONES: [string, string, string?][] = [
   ],
   ["0013_alias_cotizacion_acuerdo.sql", "to_regclass('public.cambios_alias') is null"],
   ["0014_intentos.sql", "to_regclass('public.intentos') is null"],
+  [
+    "0015_mercadopago_split.sql",
+    "not exists (select 1 from information_schema.columns where table_name = 'aportes' and column_name = 'comision_cobrada')",
+  ],
 ];
 
 function bloqueDeEjemplos(nombre: string) {
@@ -183,9 +187,13 @@ async function crearMotor(): Promise<Motor> {
   };
 }
 
-async function sembrar(motor: Motor) {
+async function crearTablas(motor: Motor) {
   await motor.ejecutar(leerSql("migrations", "0001_esquema.sql"));
   for (const [archivo] of MIGRACIONES) await motor.ejecutar(leerSql("migrations", archivo));
+}
+
+async function sembrar(motor: Motor) {
+  await crearTablas(motor);
   await motor.ejecutar(leerSql("seed.sql"));
   await motor.consultar("update miembros set clave_hash = $1 where clave_hash is null", [
     hashClave(CLAVE_DEMO),
@@ -201,7 +209,8 @@ async function iniciar(): Promise<Motor> {
     const fila = await motor.consultar(`select (${falta}) as falta`);
     if (!fila[0]?.falta) continue;
     await motor.ejecutar(leerSql("migrations", archivo));
-    const bloque = ejemplos ? bloqueDeEjemplos(ejemplos) : "";
+    // Los ejemplos solo se cargan en la demo: una base real nunca recibe datos inventados.
+    const bloque = ejemplos && MODO_DEMO ? bloqueDeEjemplos(ejemplos) : "";
     if (bloque) {
       await motor.ejecutar(bloque);
       // Los usuarios de ejemplo que sume el bloque entran con la clave de la demo.
@@ -241,6 +250,21 @@ export async function reiniciarDatos() {
   const m = await motor();
   await m.ejecutar(`drop table if exists ${TABLAS.join(", ")} cascade`);
   await sembrar(m);
+}
+
+/**
+ * Paso a real: borra todos los datos de ejemplo, deja las tablas vacías y crea el primer usuario
+ * del equipo de Club +. Devuelve el id de ese usuario. No se puede deshacer.
+ */
+export async function vaciarParaLanzar(d: { nombre: string; email: string; claveHash: string }) {
+  const m = await motor();
+  await m.ejecutar(`drop table if exists ${TABLAS.join(", ")} cascade`);
+  await crearTablas(m);
+  const fila = await m.consultar(
+    "insert into miembros (email, nombre, rol, clave_hash) values ($1, $2, 'admin', $3) returning id",
+    [d.email, d.nombre, d.claveHash],
+  );
+  return Number(fila[0].id);
 }
 
 export function usaBaseLocal() {

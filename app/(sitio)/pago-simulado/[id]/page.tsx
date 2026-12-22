@@ -2,15 +2,15 @@ import { notFound, redirect } from "next/navigation";
 import { pagoSimulado } from "@/app/acciones";
 import { aportePorId } from "@/lib/datos";
 import { pesos } from "@/lib/formato";
-import { mercadoPagoActivo } from "@/lib/mercadopago";
+import { modoDePago } from "@/lib/mercadopago";
 
 export const metadata = { title: "Pago simulado", robots: { index: false } };
 
 /** Reemplaza a Mercado Pago mientras no hay credenciales cargadas. */
 export default async function PagoSimulado({ params }: { params: Promise<{ id: string }> }) {
-  if (mercadoPagoActivo()) notFound();
   const aporte = await aportePorId((await params).id);
   if (!aporte || aporte.medio !== "mercadopago") notFound();
+  if ((await modoDePago(aporte.clubId)) !== "simulado") notFound();
   if (aporte.estado === "confirmado") redirect(`/aportes/${aporte.id}/gracias`);
 
   return (
